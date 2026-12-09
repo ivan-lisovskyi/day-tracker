@@ -267,3 +267,24 @@ test('a past day that was only planned ahead shows as "no data", like a day the 
   assert.equal(thursday.hasRecord, false);
   assert.match(weekToText(buildWeekStats(data, MONDAY, TODAY)), /Чт 19\.11 — нет данных/);
 });
+
+test('a past day only planned ahead counts like a day the app was not opened', () => {
+  const planned = sampleData();
+  // Thu 19: "Минимум" and a focus were set on the plan screen, the day itself was never opened
+  planned.days['2026-11-19'] = { mode: 'minimum', done: {}, minimum: {}, focus: 'Почта', planOnly: true };
+  const notOpened = sampleData();
+  const a = buildWeekStats(planned, MONDAY, TODAY);
+  const b = buildWeekStats(notOpened, MONDAY, TODAY);
+  assert.deepEqual(a.days[3], b.days[3]);
+  assert.deepEqual(a.totals, b.totals);
+  assert.deepEqual(a.habits, b.habits);
+  assert.deepEqual(a.streaks, b.streaks);
+});
+
+test("today's plan made ahead still shows on today", () => {
+  const data = sampleData();
+  data.days['2026-11-21'] = { mode: 'minimum', done: {}, minimum: {}, focus: 'Почта', planOnly: true };
+  const saturday = buildWeekStats(data, MONDAY, TODAY).days[5];
+  assert.equal(saturday.mode, 'minimum');
+  assert.equal(saturday.focus, 'Почта');
+});

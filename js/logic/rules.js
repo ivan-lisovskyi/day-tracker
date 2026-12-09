@@ -81,6 +81,19 @@ export function minimumStatus(day, dayKey, settings) {
 }
 
 /** A day counts when the minimum is met; a sick day always counts. */
+/**
+ * The records to evaluate: a past day that was only planned ahead and never used (`planOnly`,
+ * see store.updateDay) counts like a day the app was not opened, even if "Минимум" was planned.
+ * Today keeps its plan: it is still in progress. Returns `days` itself when nothing is hidden.
+ */
+export function usedDays(days, todayKey) {
+  const unused = Object.keys(days).filter((key) => key < todayKey && days[key]?.planOnly);
+  if (unused.length === 0) return days;
+  const result = { ...days };
+  for (const key of unused) delete result[key];
+  return result;
+}
+
 export function isDayCounted(day, dayKey, settings) {
   if (!day) return false;
   if (day.mode === 'sick') return true;

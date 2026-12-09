@@ -8,7 +8,7 @@
 import { formatMinutes, isoWeekday, stampTime, weekKeys } from './time.js';
 import {
   bedMinutes, habitStatus, isDayCounted, isSkipped, isWeeklyWorkoutGoal, isWorkoutPlanned, listHabits, minimumStatus,
-  wakeMinutes,
+  usedDays, wakeMinutes,
 } from './rules.js';
 import { habitStreak, minimumStreak } from './streaks.js';
 
@@ -21,12 +21,13 @@ export const WEEK_STATS_VERSION = 4; // v4: workout goal per week (goals.workout
  *                           neither are days before settings.trackingSince
  */
 export function buildWeekStats(data, mondayKey, todayKey) {
-  const { settings, days } = data;
+  const { settings } = data;
+  const days = usedDays(data.days, todayKey); // a past day only planned ahead: like no record
   const habits = listHabits(settings);
   const keys = weekKeys(mondayKey);
   // Days before tracking started (before the app was installed) are not misses, even if
   // something was filled in for them later.
-  const firstKey = settings.trackingSince ?? Object.keys(days).concat(todayKey).sort()[0];
+  const firstKey = settings.trackingSince ?? Object.keys(data.days).concat(todayKey).sort()[0];
   const dayStats = keys.map((key) => buildDay(key, days, settings, habits, todayKey, firstKey));
   const past = dayStats.filter((d) => !d.isFuture && !d.isBeforeStart);
 

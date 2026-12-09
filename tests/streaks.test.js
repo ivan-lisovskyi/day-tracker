@@ -92,3 +92,20 @@ test('a skipped task is neutral: it neither breaks nor extends the habit streak'
   };
   assert.deepEqual(habitStreak('cbr', '2026-11-22', days, settings), { count: 3, forgiven: 0 });
 });
+
+test('a past day only planned ahead (here as a minimum day) is a miss, like a day the app was not opened', () => {
+  const doneDay = (key) => ({ ...met(key), done: { cbr: true } });
+  const days = {
+    '2026-11-17': doneDay('2026-11-17'),
+    '2026-11-18': doneDay('2026-11-18'),
+    '2026-11-19': { mode: 'minimum', done: {}, minimum: {}, planOnly: true },
+    '2026-11-20': { mode: 'minimum', done: {}, minimum: {}, planOnly: true },
+    '2026-11-21': doneDay('2026-11-21'),
+  };
+  // Two misses in a row break the streak: only today counts.
+  assert.equal(habitStreak('cbr', '2026-11-21', days, settings).count, 1);
+  const notOpened = { ...days };
+  delete notOpened['2026-11-19'];
+  delete notOpened['2026-11-20'];
+  assert.deepEqual(minimumStreak('2026-11-21', days, settings), minimumStreak('2026-11-21', notOpened, settings));
+});

@@ -5,7 +5,7 @@
  * other miss in the 7 days around it. A forgiven day keeps the streak alive but is not counted.
  */
 import { addDays } from './time.js';
-import { habitStatus, isDayCounted } from './rules.js';
+import { habitStatus, isDayCounted, usedDays } from './rules.js';
 
 const MAX_LOOKBACK_DAYS = 400;
 
@@ -42,7 +42,8 @@ export function countStreak(todayKey, evaluate) {
 }
 
 /** Days in a row with the minimum met. Sick days neither break nor extend the streak. */
-export function minimumStreak(todayKey, days, settings) {
+export function minimumStreak(todayKey, allDays, settings) {
+  const days = usedDays(allDays, todayKey);
   return countStreak(todayKey, (key) => {
     const day = days[key];
     if (day?.mode === 'sick') return null;
@@ -50,6 +51,7 @@ export function minimumStreak(todayKey, days, settings) {
   });
 }
 
-export function habitStreak(habitId, todayKey, days, settings) {
+export function habitStreak(habitId, todayKey, allDays, settings) {
+  const days = usedDays(allDays, todayKey);
   return countStreak(todayKey, (key) => habitStatus(habitId, key, days, settings));
 }
