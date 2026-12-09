@@ -132,7 +132,9 @@ export function getStoredText() {
  * throws, and the app shows the "update the app" screen), unreadable data is kept aside as on launch.
  */
 function onOtherTabSaved(event) {
-  if (event.key !== STORAGE_KEY || event.newValue === null) return; // another entry, or storage cleared
+  // Another entry, or the data removed or emptied elsewhere (never by the app): this tab's copy is then
+  // the only one left, and its next save writes it back.
+  if (event.key !== STORAGE_KEY || !event.newValue) return;
   if (data === null || unsavedCopy !== null || readRefused) return; // nothing loaded yet, or nothing is saved here
   reloadFromStorage();
 }

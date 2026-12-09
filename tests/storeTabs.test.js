@@ -112,3 +112,14 @@ test('removing an unreadable copy held in memory does not write over what anothe
   assert.equal(JSON.parse(memory.get('day-tracker')).settings.wakeTarget, '08:30');
   assert.equal(store.getData().settings.wakeTarget, '08:30');
 });
+
+test('stored data emptied elsewhere is not taken in: this tab keeps its data and saves it back', async () => {
+  memory.clear();
+  const store = await loadStore();
+  store.update((data) => { data.settings.wakeTarget = '07:00'; });
+  memory.set('day-tracker', ''); // not something the app writes: this tab's copy is the only one left
+  for (const listener of storageListeners) listener({ key: 'day-tracker', newValue: '', storageArea: localStorage });
+  assert.equal(store.getData().settings.wakeTarget, '07:00');
+  store.update((data) => { data.settings.bedTarget = '00:30'; });
+  assert.equal(JSON.parse(memory.get('day-tracker')).settings.wakeTarget, '07:00');
+});
