@@ -57,7 +57,8 @@ test('data saved by a newer version in another tab is never written over by this
   const store = await loadStore();
   store.update((data) => { data.settings.wakeTarget = '07:00'; });
 
-  otherTabSaves((data) => { data.schemaVersion = 99; });
+  // At once: the browser hands the error to the app, which shows "update the app".
+  assert.throws(() => otherTabSaves((data) => { data.schemaVersion = 99; }), { code: 'newer-version' });
   const newer = memory.get('day-tracker');
   assert.throws(() => store.update((data) => { data.settings.wakeTarget = '06:00'; }), { code: 'newer-version' });
   assert.equal(memory.get('day-tracker'), newer);
@@ -72,4 +73,42 @@ test('other keys, and a storage cleared elsewhere, leave this tab as it is', asy
     listener({ key: null, newValue: null, storageArea: localStorage });
   }
   assert.equal(store.getData().settings.wakeTarget, '07:00');
+});
+
+test('a restore from the error screen does not write over data a newer version saved in another tab', async () => {
+  memory.clear();
+  const store = await loadStore();
+  store.update((data) => { data.settings.wakeTarget = '07:00'; }); // loaded, and no screen subscribed: the error screen
+  // The browser hands the error to the app, which then shows "update the app".
+  assert.throws(() => otherTabSaves((data) => { data.schemaVersion = 99; }), { code: 'newer-version' });
+  const newer = memory.get('day-tracker');
+  const { createInitialData } = await import('../js/state/schema.js');
+  assert.equal(store.replaceAll(createInitialData()), false); // «Восстановить из бэкапа…»
+  assert.equal(memory.get('day-tracker'), newer);
+});
+
+test('removing an unreadable copy held in memory does not write over what another tab saved meanwhile', async () => {
+  memory.clear();
+  memory.set('day-tracker', '{broken');
+  const { setItem } = localStorage;
+  localStorage.setItem = (key, value) => { // no room to keep the unreadable data aside
+    if (key.startsWith('day-tracker:unreadable:')) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+    setItem(key, value);
+  };
+  const store = await loadStore();
+  store.getData();
+  localStorage.setItem = setItem;
+  const [copy] = store.listUnreadableCopies();
+  assert.equal(copy.key, null, 'the copy is held in memory');
+
+  const { createInitialData } = await import('../js/state/schema.js');
+  const other = createInitialData();
+  other.settings.wakeTarget = '08:30';
+  const text = JSON.stringify(other);
+  memory.set('day-tracker', text);
+  for (const listener of storageListeners) listener({ key: 'day-tracker', newValue: text, storageArea: localStorage });
+
+  store.removeUnreadableCopy(copy); // after saving it to a file
+  assert.equal(JSON.parse(memory.get('day-tracker')).settings.wakeTarget, '08:30');
+  assert.equal(store.getData().settings.wakeTarget, '08:30');
 });

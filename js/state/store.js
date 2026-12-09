@@ -103,7 +103,11 @@ export function listUnreadableCopies() {
 export function removeUnreadableCopy(copy) {
   if (copy.key === null) {
     unsavedCopy = null;
-    if (data) writeStorage();
+    if (!data) return;
+    // Another tab may have saved over the unreadable data meanwhile (this tab did not take that in
+    // while it held the copy): then read what is stored now instead of writing a fresh start over it.
+    if (getStoredText() === copy.text) writeStorage();
+    else reloadFromStorage();
     return;
   }
   try {
@@ -130,11 +134,14 @@ export function getStoredText() {
 function onOtherTabSaved(event) {
   if (event.key !== STORAGE_KEY || event.newValue === null) return; // another entry, or storage cleared
   if (data === null || unsavedCopy !== null || readRefused) return; // nothing loaded yet, or nothing is saved here
+  reloadFromStorage();
+}
+
+/** Reads the stored data again, as on launch, and redraws. Throws for data from a newer version. */
+function reloadFromStorage() {
   data = null;
-  if (listeners.size > 0) {
-    const next = getData();
-    for (const listener of listeners) listener(next);
-  }
+  const next = getData(); // read even with no screen subscribed: a restore must then know what is stored
+  for (const listener of listeners) listener(next);
 }
 if (typeof addEventListener === 'function') addEventListener('storage', onOtherTabSaved);
 
