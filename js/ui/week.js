@@ -32,10 +32,20 @@ export function forgetReturnWeek() {
 let aiState = { status: 'idle' }; // { status: 'idle' | 'loading' } | { status: 'error', message, weeks }
 let redrawWeek = null; // redraw of the Week screen that is on screen now, if any
 
+/**
+ * An error is dropped once it has been seen: when the user leaves the week it is shown on, or acts
+ * on the review there. One about another week (the request ended while that week was not on screen)
+ * waits there until it is seen.
+ */
+function dropErrorShownOn(weekStart) {
+  if (aiState.status === 'error' && aiState.weeks.includes(weekStart)) aiState = { status: 'idle' };
+}
+
 export function render(root) {
   let weekOffset = returnOffset; // 0 = this week, -1 = last week…
   returnOffset = 0;
   let exportState = null; // null | { status: 'copied' } | { status: 'manual', text }
+  let aiCardWeek = null; // the week whose AI card is on screen (none on a week that has not begun)
 
   const draw = () => {
     const data = store.getData();
@@ -45,18 +55,18 @@ export function render(root) {
     const nav = navCard(stats, weekOffset, (delta) => {
       weekOffset += delta;
       exportState = null;
-      // An error is dropped once seen: when leaving a week it is shown on. One about another week
-      // (the request ended while that week was not on screen) waits there until it is seen.
-      if (aiState.status === 'error' && aiState.weeks.includes(stats.week.start)) aiState = { status: 'idle' };
+      dropErrorShownOn(aiCardWeek);
       redraw();
     });
     const days = daysCard(stats, data.days, () => { returnOffset = weekOffset; });
 
     // A week that has not begun: nothing to sum up yet, only its days to plan.
+    aiCardWeek = null;
     if (stats.week.start > todayKey) {
       root.replaceChildren(nav, days);
       return;
     }
+    aiCardWeek = stats.week.start;
 
     root.replaceChildren(
       nav,
@@ -80,6 +90,7 @@ export function render(root) {
   document.addEventListener('visibilitychange', onVisible);
   return () => {
     active = false;
+    dropErrorShownOn(aiCardWeek); // left by the tab bar: an error seen here has been read
     if (redrawWeek === redraw) redrawWeek = null;
     unsubscribe();
     document.removeEventListener('visibilitychange', onVisible);
@@ -214,7 +225,7 @@ function updateSession(redraw, change) {
   const session = loadPlanSession();
   if (!session || change(session) === false) return;
   savePlanSession(session);
-  if (aiState.status === 'error') aiState = { status: 'idle' }; // the user has moved on from it
+  dropErrorShownOn(session.weekStart);
   redraw();
 }
 
@@ -325,7 +336,7 @@ function aiReviewCard(session, settings, redraw) {
         class: 'btn btn--ghost',
         onclick: () => {
           savePlanSession(null);
-          if (aiState.status !== 'loading') aiState = { status: 'idle' }; // a running request keeps the button off
+          dropErrorShownOn(session.weekStart); // a running request keeps going, and the button off
           redraw();
         },
       }, 'Закрыть разбор'),

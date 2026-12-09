@@ -90,7 +90,7 @@ test('a saved review that is not text is not shown as "[object Object]"', async 
   leave();
 });
 
-test('an error the user has not seen yet is not dropped by working on another review', { todo: 'next commit' }, async () => {
+test('an error the user has not seen yet is not dropped by working on another review', async () => {
   for (const action of ['Отклонить', 'Закрыть разбор']) {
     saveRaw(review(lastMonday, 'Прошлая', [{ ...wake, status: 'pending' }, { ...bed, status: 'pending' }]));
     const week = await freshWeek();
@@ -106,7 +106,7 @@ test('an error the user has not seen yet is not dropped by working on another re
   }
 });
 
-test('an error is dropped once the user has seen it and left the Week tab', { todo: 'next commit' }, async () => {
+test('an error is dropped once the user has seen it and left the Week tab', async () => {
   const week = await freshWeek();
   let root = page.screen();
   let leave = week.render(root);
