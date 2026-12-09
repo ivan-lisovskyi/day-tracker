@@ -177,6 +177,15 @@ test('undo refuses a damaged undo record and leaves the plan as it is', () => {
     { target: 'dayBoundary', previous: '00:00' }, // a setting the AI never changes
     { target: 'block', blockId: 'code' }, // no old place to go back to
     { target: 'block', blockId: 'code', previous: 'x' },
+    // The right fields, with values that do not belong there:
+    { target: 'weeklyApplicationsGoal', previous: 'много' },
+    { target: 'workoutsPerWeek', previous: 0 },
+    { target: 'wakeTarget', previous: 'утром' },
+    { target: 'wakeTarget', previous: '23:59', planAfter: {} }, // and 23:59 does not fit the day now
+    { target: 'block', blockId: 'code', previous: { start: 'утром' } },
+    { target: 'block', blockId: 'code', previous: { start: '10:00', end: 5 } },
+    { target: 'block', blockId: 'code', previous: { start: '10:00' }, applied: null },
+    { target: 'block', blockId: 'code', previous: { start: '12:00', end: '13:00' }, planAfter: { blocks: 'x' } }, // clashes now
   ];
   for (const undo of damaged) {
     assert.doesNotThrow(() => revertProposal(settings, undo), JSON.stringify(undo));

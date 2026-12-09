@@ -184,7 +184,8 @@ export function revertProposal(settings, undo) {
     if (!block) return false;
     if (known && (block.start !== undo.applied.start || block.end !== undo.applied.end)) return false;
     const clashesNow = blockClashes(settings, block.id, undo.previous);
-    const clashedBefore = new Set(undo.planAfter ? blockClashes(undo.planAfter, block.id, undo.previous) : []);
+    const planAfter = usablePlanAfter(undo);
+    const clashedBefore = new Set(planAfter ? blockClashes(planAfter, block.id, undo.previous) : []);
     if (clashesNow.some((id) => !clashedBefore.has(id))) return false;
     block.start = undo.previous.start;
     if (undo.previous.end === undefined) delete block.end;
@@ -195,8 +196,8 @@ export function revertProposal(settings, undo) {
   if (Object.hasOwn(TIME_TARGETS, undo.target)) {
     const fitsNow = isDayOrderValid({ ...settings, [undo.target]: undo.previous }, undo.target);
     // Did not fit right after the change either: the day was already out of order before it.
-    const alreadyOff = Boolean(undo.planAfter)
-      && !isDayOrderValid({ ...undo.planAfter, [undo.target]: undo.previous }, undo.target);
+    const planAfter = usablePlanAfter(undo);
+    const alreadyOff = planAfter !== null && !isDayOrderValid({ ...planAfter, [undo.target]: undo.previous }, undo.target);
     if (!fitsNow && !alreadyOff) return false;
   }
   settings[undo.target] = undo.previous;
@@ -304,15 +305,37 @@ function lossWarning(saved, settings) {
 
 // ---------- internals ----------
 
-/** An undo record of a change this module makes: a known setting, or a block with its old place. */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isTimeText = (value) => typeof value === 'string' && normalizeTime(value) !== null;
+
+/** Values the plan may hold for each count the AI changes: the same rules as loading stored data. */
+const COUNT_RANGES = { weeklyApplicationsGoal: [0, Infinity], workoutsPerWeek: [1, 7] };
+
+/**
+ * An undo record of a change this module makes: a known setting with a value it may hold, or a
+ * block with its old place (and, if saved, the place the change gave it).
+ */
 function isUndoRecord(undo) {
-  if (typeof undo !== 'object' || undo === null) return false;
+  if (!isRecord(undo)) return false;
   if (undo.target === 'block') {
-    return typeof undo.previous === 'object' && undo.previous !== null && typeof undo.previous.start === 'string';
+    const { previous } = undo;
+    return isRecord(previous) && isTimeText(previous.start) && (previous.end === undefined || isTimeText(previous.end))
+      && (!Object.hasOwn(undo, 'applied') || isRecord(undo.applied));
   }
-  return typeof undo.target === 'string'
-    && (Object.hasOwn(TIME_TARGETS, undo.target) || Object.hasOwn(COUNT_TARGETS, undo.target))
-    && Object.hasOwn(undo, 'previous');
+  if (typeof undo.target !== 'string') return false;
+  if (Object.hasOwn(TIME_TARGETS, undo.target)) return isTimeText(undo.previous);
+  if (!Object.hasOwn(COUNT_RANGES, undo.target)) return false;
+  const [min, max] = COUNT_RANGES[undo.target];
+  return Number.isInteger(undo.previous) && undo.previous >= min && undo.previous <= max;
+}
+
+/** The record's plan right after the change (see planShape), or null if it has none or it is damaged. */
+function usablePlanAfter(undo) {
+  const plan = undo.planAfter;
+  if (!isRecord(plan) || !isTimeText(plan.dayBoundary) || !isRecord(plan.workout) || !Array.isArray(plan.blocks)) return null;
+  if (!Object.keys(TIME_TARGETS).every((key) => isTimeText(plan[key]))) return null;
+  const placed = (block) => isRecord(block) && isTimeText(block.start) && (block.end === undefined || isTimeText(block.end));
+  return plan.blocks.every(placed) ? plan : null;
 }
 
 /** "9:5" is not a time; "09:05" and "9:05" are. Returns "HH:MM" or null. */
