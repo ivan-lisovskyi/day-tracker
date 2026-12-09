@@ -29,7 +29,7 @@ export function forgetReturnWeek() {
 
 // "Подстроить план с ИИ": the request state outlives a tab switch (the answer takes a few seconds).
 // An error names the weeks it is about (`weeks`): it shows only on those weeks' cards.
-let aiState = { status: 'idle' }; // { status: 'idle' | 'loading' } | { status: 'error', message, weeks }
+let aiState = { status: 'idle' }; // { status: 'idle' } | { status: 'loading', week } | { status: 'error', message, weeks }
 let redrawWeek = null; // redraw of the Week screen that is on screen now, if any
 
 /**
@@ -200,7 +200,7 @@ async function askAi(stats) {
   // What the user agrees to: the question, and what exactly replacing the saved review would lose.
   const agreed = reviewAgreement(loadPlanSession(), stats.week.start, settings());
   if (agreed.warning && !window.confirm(agreed.warning)) return;
-  aiState = { status: 'loading' };
+  aiState = { status: 'loading', week: stats.week.start };
   redrawWeek?.();
   try {
     const reply = await requestPlan({ stats, plan: buildPlanContext(settings()) });
@@ -311,7 +311,8 @@ function aiCard(stats, settings, redraw) {
     aiError(stats.week.start),
     h('button', {
       class: 'btn btn--block', disabled: loading || !configured || empty, onclick: () => askAi(stats),
-    }, loading ? 'Claude разбирает неделю…' : 'Подстроить план с ИИ'),
+    }, !loading ? 'Подстроить план с ИИ'
+      : aiState.week === stats.week.start ? 'Claude разбирает неделю…' : 'Claude разбирает другую неделю…'),
     h('p', { class: 'muted hint' }, hint),
   );
 }

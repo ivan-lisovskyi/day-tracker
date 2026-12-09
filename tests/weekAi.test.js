@@ -159,6 +159,19 @@ test('a card drawn before another tab replaced the review does not act on the ne
   }
 });
 
+test('while Claude answers, the button says which week it is busy with', async () => {
+  const week = await freshWeek();
+  const root = page.screen();
+  const leave = week.render(root);
+  const asking = page.press(root, 'Подстроить план с ИИ');
+  assert.equal(page.hasButton(root, 'Claude разбирает неделю…'), true);
+  page.press(root, '‹');
+  assert.equal(page.hasButton(root, 'Claude разбирает другую неделю…'), true);
+  page.fetches[0].reject(new TypeError('Load failed'));
+  await asking;
+  leave();
+});
+
 test('the review buttons work one after another in the same tab', async () => {
   saveRaw(review(thisMonday, 'Эта', [{ ...wake, status: 'pending' }, { ...goal, status: 'pending' }]));
   const week = await freshWeek();
