@@ -122,6 +122,22 @@ export function getStoredText() {
   }
 }
 
+/**
+ * Another tab of the app saved: this tab reads the data again, as on launch, so its next save does
+ * not write its older copy over that change. Data from a newer version is then left alone (getData
+ * throws, and the app shows the "update the app" screen), unreadable data is kept aside as on launch.
+ */
+function onOtherTabSaved(event) {
+  if (event.key !== STORAGE_KEY || event.newValue === null) return; // another entry, or storage cleared
+  if (data === null || unsavedCopy !== null || readRefused) return; // nothing loaded yet, or nothing is saved here
+  data = null;
+  if (listeners.size > 0) {
+    const next = getData();
+    for (const listener of listeners) listener(next);
+  }
+}
+if (typeof addEventListener === 'function') addEventListener('storage', onOtherTabSaved);
+
 export function subscribe(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
