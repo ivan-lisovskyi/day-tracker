@@ -13,7 +13,7 @@ import {
   applyProposal, buildPlanContext, describeProposal, revertAll, reviewAgreement, reviewChangedWarning, sanitizeProposals,
 } from '../logic/aiPlan.js';
 import { configProblem, requestPlan } from '../aiClient.js';
-import { isAiConfigured, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
+import { isAiConfigured, isPlanSessionUnsaved, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
 
 export const title = 'Неделя';
 
@@ -337,6 +337,9 @@ function aiReviewCard(session, settings, redraw) {
     // A request made on another week can end while this review is on screen (for example
     // "Новый разбор не сохранён…" after a "no"): say how it ended here too.
     aiError(session.weekStart),
+    isPlanSessionUnsaved() && h('p', { class: 'hint hint--warning hint--top', role: 'alert' },
+      'Не удалось сохранить разбор на устройстве (возможно, мало места). Пока приложение открыто, всё работает, '
+      + 'но после перезапуска вернётся прежнее состояние разбора, и принятое сейчас кнопкой «Вернуть как было» уже не вернуть.'),
     h('p', { class: 'ai-review__text' }, session.review),
     session.proposals.length === 0 && h('p', { class: 'muted hint' }, 'Менять план Claude не предложил.'),
     h('ul', { class: 'proposals' }, rows),

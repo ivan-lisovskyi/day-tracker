@@ -19,12 +19,14 @@ function read(key) {
   }
 }
 
+/** @returns {boolean} false when storage refused it (full or blocked) */
 function write(key, value) {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Storage full or blocked: the feature still works for this session.
+    return false;
   }
 }
 
@@ -55,7 +57,7 @@ const isRecord = (value) => typeof value === 'object' && value !== null && !Arra
  * the buttons and the "replace?" question go by position.
  */
 export function loadPlanSession() {
-  const session = read(SESSION_KEY);
+  const session = unsavedJson === null ? read(SESSION_KEY) : JSON.parse(unsavedJson);
   if (!session || typeof session.weekStart !== 'string' || !Array.isArray(session.proposals)) return null;
   return {
     ...session,
@@ -68,6 +70,13 @@ export function loadPlanSession() {
   };
 }
 
+// The review as last saved, if storage refused it (full or blocked): kept here while the app is open,
+// so a reply and its undo records are not lost at once. Storage still holds the one before it.
+let unsavedJson = null;
+
 export function savePlanSession(session) {
-  write(SESSION_KEY, session);
+  unsavedJson = write(SESSION_KEY, session) ? null : JSON.stringify(session);
 }
+
+/** True while the review exists only in memory: it is gone (the one before comes back) after a restart. */
+export const isPlanSessionUnsaved = () => unsavedJson !== null;

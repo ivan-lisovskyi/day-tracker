@@ -177,7 +177,7 @@ test('the review buttons work one after another in the same tab', async () => {
   leave();
 });
 
-test('a review that cannot be stored is kept while the app is open, and the user is told', { todo: 'next commit' }, async () => {
+test('a review that cannot be stored is kept while the app is open, and the user is told', async () => {
   const week = await freshWeek();
   const root = page.screen();
   const leave = week.render(root);
