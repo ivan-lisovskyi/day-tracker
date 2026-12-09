@@ -75,6 +75,9 @@ export async function restoreBackup(file) {
   );
   if (!confirmed) return { ok: false, text: 'Восстановление отменено.' };
 
-  store.replaceAll(data);
+  if (!store.replaceAll(data)) {
+    const reason = store.getSaveError()?.message;
+    return { ok: false, text: `Не удалось сохранить бэкап в телефоне${reason ? `: ${reason}` : ''}. Текущие данные не изменились.` };
+  }
   return { ok: true, text: `Восстановлено: дней ${dayCount}.` };
 }

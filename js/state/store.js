@@ -144,9 +144,18 @@ export function updateDay(dayKey, mutator, options) {
   }, options);
 }
 
-/** Replaces everything (used when restoring a backup). `next` must already be migrated. */
+/**
+ * Replaces everything (used when restoring a backup). `next` must already be migrated.
+ * Returns false, keeping the current data, if it could not be saved.
+ */
 export function replaceAll(next) {
+  const previous = data;
   data = clone(next);
   writeStorage();
+  if (saveError || unsavedCopy !== null || readRefused) {
+    data = previous;
+    return false;
+  }
   for (const listener of listeners) listener(data);
+  return true;
 }
