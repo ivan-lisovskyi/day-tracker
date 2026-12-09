@@ -303,9 +303,24 @@ test('the second question compares what is at stake, not the wording', () => {
   assert.equal(reviewChangedWarning(agreedBoth, oneRejected, settings), null);
   assert.equal(reviewChangedWarning(agreedBoth, saved, { ...settings, wakeTarget: '08:30' }), null);
 
-  // Accepted, then «Вернуть как было» while waiting: back to what was agreed, no question.
-  const undone = { ...saved, proposals: saved.proposals.map((item) => ({ ...item })) };
-  assert.equal(reviewChangedWarning(agreedBoth, undone, settings), null);
+  // Accepted, then «Вернуть как было» while waiting, done as the Week screen does it and stored as
+  // JSON in between: back to what was agreed, no question.
+  const draft = structuredClone(settings);
+  const session = JSON.parse(JSON.stringify(saved));
+  const target = session.proposals[0];
+  const shownBefore = describeProposal(target, draft);
+  const undo = applyProposal(draft, target);
+  Object.assign(target, { status: 'accepted', undo, shown: { title: shownBefore.title, from: shownBefore.from, to: shownBefore.to } });
+  const accepting = JSON.parse(JSON.stringify(session));
+  assert.match(reviewChangedWarning(agreedBoth, accepting, draft), /Вернуть как было/);
+  const back = accepting.proposals[0];
+  assert.deepEqual(revertAll(draft, [back.undo]).reverted.length, 1);
+  back.status = 'pending';
+  delete back.undo;
+  delete back.shown;
+  const undone = JSON.parse(JSON.stringify(accepting));
+  assert.equal(draft.wakeTarget, settings.wakeTarget);
+  assert.equal(reviewChangedWarning(agreedBoth, undone, draft), null);
 
   // The same proposals in another review (another tab saved a new one): that is new, ask.
   const other = { ...saved, review: 'Другой текст' };

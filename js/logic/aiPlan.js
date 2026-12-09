@@ -267,7 +267,10 @@ function lossStakes(saved, settings) {
     if (!proposal || typeof proposal !== 'object') return [];
     const kind = proposal.status === 'accepted' ? 'accepted' : isWaiting(proposal, settings) ? 'pending' : null;
     if (!kind) return [];
-    const { status, undo, shown, ...what } = proposal;
+    const what = { ...proposal }; // the proposal itself, without what the card adds as it is decided
+    delete what.status;
+    delete what.undo;
+    delete what.shown;
     return [JSON.stringify([saved.weekStart, saved.review, index, kind, what])];
   });
 }

@@ -58,6 +58,16 @@ test('works on browsers without AbortSignal.timeout (iOS before 16), and still g
   }
 });
 
+test('a connection lost while the reply is still arriving is reported as no connection', async () => {
+  const brokenBody = () => Promise.resolve(new Response(new ReadableStream({
+    start(controller) { controller.error(new TypeError('Load failed')); },
+  }), { status: 200 }));
+  await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: brokenBody, config }), /Нет связи/);
+  // A reply that is not JSON is still "unexpected format", or the server's error with its code.
+  await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: reply(200, '<html>'), config }), /неожиданном формате/);
+  await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: reply(502, '<html>Bad gateway</html>'), config }), /ошибкой 502/);
+});
+
 test('a minute running out while the reply is still arriving is reported as no answer', async () => {
   // The headers came, the body never ends: the abort breaks the body, not the request.
   const slowBody = (_url, options) => Promise.resolve(new Response(new ReadableStream({

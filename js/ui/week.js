@@ -45,7 +45,9 @@ export function render(root) {
     const nav = navCard(stats, weekOffset, (delta) => {
       weekOffset += delta;
       exportState = null;
-      if (aiState.status === 'error') aiState = { status: 'idle' }; // that error was about another week
+      // An error is dropped once seen: when leaving a week it is shown on. One about another week
+      // (the request ended while that week was not on screen) waits there until it is seen.
+      if (aiState.status === 'error' && aiState.weeks.includes(stats.week.start)) aiState = { status: 'idle' };
       redraw();
     });
     const days = daysCard(stats, data.days, () => { returnOffset = weekOffset; });
@@ -175,7 +177,7 @@ async function askAi(stats) {
     return;
   }
   const settings = () => store.getData().settings;
-  // What the user agrees to: the saved review as it is now, and what replacing it would lose.
+  // What the user agrees to: the question, and what exactly replacing the saved review would lose.
   const agreed = reviewAgreement(loadPlanSession(), stats.week.start, settings());
   if (agreed.warning && !window.confirm(agreed.warning)) return;
   aiState = { status: 'loading' };
