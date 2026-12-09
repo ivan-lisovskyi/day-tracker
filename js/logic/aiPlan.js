@@ -153,28 +153,50 @@ export function applyProposal(settings, proposal) {
 
   if (proposal.target === 'block') {
     const block = settings.blocks.find((item) => item.id === proposal.blockId);
-    const undo = { target: 'block', blockId: block.id, previous: { start: block.start, end: block.end } };
+    const undo = {
+      target: 'block', blockId: block.id, previous: { start: block.start, end: block.end }, applied: described.next,
+    };
     block.start = described.next.start;
     block.end = described.next.end;
     return undo;
   }
 
-  const undo = { target: proposal.target, previous: settings[proposal.target] };
+  const undo = { target: proposal.target, previous: settings[proposal.target], applied: described.next };
   settings[proposal.target] = described.next;
   return undo;
 }
 
-/** Puts back what applyProposal changed (the block may have been deleted since: then nothing). */
+/**
+ * Puts back what applyProposal changed. Returns false and changes nothing when that is no longer
+ * safe: the setting was changed again since (or the block deleted), or the old value would now
+ * break the order of the day or overlap another block. Undo records saved before `applied` was
+ * kept are only checked for fit.
+ */
 export function revertProposal(settings, undo) {
+  const known = 'applied' in undo;
   if (undo.target === 'block') {
     const block = settings.blocks.find((item) => item.id === undo.blockId);
-    if (!block) return;
-    block.start = undo.previous.start;
-    if (undo.previous.end === undefined) delete block.end;
-    else block.end = undo.previous.end;
-    return;
+    if (!block) return false;
+    if (known && (block.start !== undo.applied.start || block.end !== undo.applied.end)) return false;
+    const restored = { ...block, start: undo.previous.start, end: undo.previous.end };
+    if (undo.previous.end === undefined) delete restored.end;
+    const [start, end] = blockSpan(restored, settings);
+    const overlaps = settings.blocks.some((other) => {
+      if (other.id === block.id) return false;
+      const [otherStart, otherEnd] = blockSpan(other, settings);
+      return otherStart < otherEnd && start < otherEnd && otherStart < end;
+    });
+    if (overlaps) return false;
+    block.start = restored.start;
+    if (restored.end === undefined) delete block.end;
+    else block.end = restored.end;
+    return true;
   }
+  if (known && settings[undo.target] !== undo.applied) return false;
+  if (Object.hasOwn(TIME_TARGETS, undo.target)
+    && !isDayOrderValid({ ...settings, [undo.target]: undo.previous }, undo.target)) return false;
   settings[undo.target] = undo.previous;
+  return true;
 }
 
 // ---------- internals ----------

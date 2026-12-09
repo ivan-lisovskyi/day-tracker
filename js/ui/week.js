@@ -206,17 +206,28 @@ function acceptProposal(index, redraw) {
   });
 }
 
-/** "Вернуть как было": undoes every accepted proposal, newest first; they become pending again. */
+/**
+ * "Вернуть как было": undoes every accepted proposal, newest first; they become pending again.
+ * A change that can no longer be undone safely (changed by hand since, or the old value no longer
+ * fits) stays as it is and is marked "kept", so the button does not linger doing nothing.
+ */
 function undoAccepted(redraw) {
   updateSession(redraw, (session) => {
     const accepted = session.proposals.filter((proposal) => proposal.status === 'accepted').reverse();
+    const reverted = new Set();
     store.update((draft) => {
-      for (const proposal of accepted) revertProposal(draft.settings, proposal.undo);
+      for (const proposal of accepted) {
+        if (revertProposal(draft.settings, proposal.undo)) reverted.add(proposal);
+      }
     }, { notify: false });
     for (const proposal of accepted) {
-      proposal.status = 'pending';
       delete proposal.undo;
-      delete proposal.shown;
+      if (reverted.has(proposal)) {
+        proposal.status = 'pending';
+        delete proposal.shown;
+      } else {
+        proposal.status = 'kept';
+      }
     }
   });
 }
@@ -248,7 +259,8 @@ function aiCard(stats, settings, redraw) {
 function aiReviewCard(session, settings, redraw) {
   const rows = session.proposals.map((proposal, index) => {
     if (proposal.status === 'rejected') return null;
-    if (proposal.status === 'accepted') return proposalRow(proposal, proposal.shown, null);
+    if (proposal.status === 'accepted') return proposalRow(proposal, proposal.shown, null, 'Принято ✓');
+    if (proposal.status === 'kept') return proposalRow(proposal, proposal.shown, null, 'Осталось');
     const described = describeProposal(proposal, settings);
     return described && proposalRow(proposal, described, {
       accept: () => acceptProposal(index, redraw),
@@ -258,6 +270,7 @@ function aiReviewCard(session, settings, redraw) {
   const pending = session.proposals.filter((proposal) => proposal.status === 'pending');
   const stale = pending.filter((proposal) => !describeProposal(proposal, settings)).length;
   const accepted = session.proposals.some((proposal) => proposal.status === 'accepted');
+  const kept = session.proposals.some((proposal) => proposal.status === 'kept');
 
   return h('section', { class: 'card ai-review' },
     h('h2', { class: 'card__title' }, 'Разбор недели с ИИ'),
@@ -266,6 +279,9 @@ function aiReviewCard(session, settings, redraw) {
     h('ul', { class: 'proposals' }, rows),
     stale > 0 && h('p', { class: 'muted hint' },
       `Не показано предложений: ${stale} — они не подходят к текущему плану (например, блок наехал бы на соседний).`),
+    kept && h('p', { class: 'muted hint' },
+      'Что помечено «Осталось», вернуть сразу нельзя: с тех пор это уже поменяли в настройках, '
+      + 'или старое значение не подходит к текущему плану. Если нужно, поправь это в настройках.'),
     h('div', { class: 'ai-review__actions' },
       accepted && h('button', { class: 'btn', onclick: () => undoAccepted(redraw) }, 'Вернуть как было'),
       h('button', {
@@ -276,12 +292,12 @@ function aiReviewCard(session, settings, redraw) {
   );
 }
 
-/** One proposal: what changes, why, and the two buttons (none once it is accepted). */
-function proposalRow(proposal, shown, actions) {
+/** One proposal: what changes, why, and the two buttons (a badge instead once it is decided). */
+function proposalRow(proposal, shown, actions, badge) {
   return h('li', { class: `proposal${actions ? '' : ' is-accepted'}` },
     h('div', { class: 'proposal__head' },
       h('span', { class: 'proposal__title' }, shown.title),
-      !actions && h('span', { class: 'badge badge--success' }, 'Принято ✓'),
+      !actions && h('span', { class: proposal.status === 'kept' ? 'badge' : 'badge badge--success' }, badge),
     ),
     h('p', { class: 'proposal__change' },
       h('span', { class: 'proposal__from' }, shown.from), ' → ', h('strong', {}, shown.to)),

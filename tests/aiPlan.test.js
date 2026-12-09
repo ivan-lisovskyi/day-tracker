@@ -131,3 +131,38 @@ test('accepting one proposal can make another one stale', () => {
   applyProposal(settings, proposal({ target: 'block', blockId: 'jobs', start: '12:00', end: '12:30' }));
   assert.equal(describeProposal(longerCbr, settings).to, '10:30–12:00');
 });
+
+test('undo leaves alone a setting that was changed by hand after the proposal was accepted', () => {
+  const settings = createDefaultSettings();
+  const goal = applyProposal(settings, proposal({ target: 'weeklyApplicationsGoal', value: '3' }));
+  settings.weeklyApplicationsGoal = 7; // changed in settings later
+  assert.equal(revertProposal(settings, goal), false);
+  assert.equal(settings.weeklyApplicationsGoal, 7);
+
+  const block = applyProposal(settings, proposal({ target: 'block', blockId: 'code', start: '14:00', end: '15:30' }));
+  settings.blocks.find((b) => b.id === 'code').end = '16:00';
+  assert.equal(revertProposal(settings, block), false);
+  assert.deepEqual(['14:00', '16:00'], [settings.blocks.find((b) => b.id === 'code').start, settings.blocks.find((b) => b.id === 'code').end]);
+});
+
+test('undo does not break the order of the day or make blocks overlap', () => {
+  const settings = createDefaultSettings();
+  const bed = applyProposal(settings, proposal({ target: 'bedTarget', value: '01:30' }));
+  settings.shutdownFrom = '01:15'; // fits before 01:30, but not before the old 01:00
+  assert.equal(revertProposal(settings, bed), false);
+  assert.equal(settings.bedTarget, '01:30');
+
+  const jobs = applyProposal(settings, proposal({ target: 'block', blockId: 'jobs', start: '12:00', end: '12:30' }));
+  settings.blocks.find((b) => b.id === 'cbr').end = '12:00'; // took the freed half hour by hand
+  assert.equal(revertProposal(settings, jobs), false);
+  assert.equal(settings.blocks.find((b) => b.id === 'jobs').start, '12:00');
+});
+
+test('undo still works for changes accepted before it checked them (saved without the applied value)', () => {
+  const settings = createDefaultSettings();
+  const before = structuredClone(settings);
+  const goal = applyProposal(settings, proposal({ target: 'weeklyApplicationsGoal', value: '3' }));
+  delete goal.applied;
+  assert.equal(revertProposal(settings, goal), true);
+  assert.deepEqual(settings, before);
+});
