@@ -70,6 +70,7 @@ window.addEventListener('error', (event) => {
     console.warn('Ignored an error from outside the app:', event.message);
     return;
   }
+  shownRoute = null; // as in render(): the error screen stays until the user acts on it
   cleanupScreen?.();
   cleanupScreen = null;
   renderErrorScreen(screenEl, event.error);

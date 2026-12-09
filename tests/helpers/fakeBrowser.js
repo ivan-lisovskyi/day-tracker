@@ -64,6 +64,15 @@ define('removeEventListener', (type, fn) => {
   windowListeners[type] = (windowListeners[type] ?? []).filter((f) => f !== fn);
 });
 
+/** Runs `fn` as the browser runs an event handler or a timer: an exception goes to window "error". */
+export function asBrowser(fn, filename = `${globalThis.location?.origin ?? ''}/js/app.js`) {
+  try {
+    fn();
+  } catch (error) {
+    for (const listener of windowListeners.error ?? []) listener({ error, filename, message: error.message });
+  }
+}
+
 /** What another tab of the app does: saves `change` of the stored data, and the browser tells this tab. */
 export function otherTabSaves(change) {
   const data = JSON.parse(memory.get('day-tracker'));
