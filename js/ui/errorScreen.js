@@ -61,7 +61,15 @@ export function renderErrorScreen(root, error) {
       !newerData && h('p', { class: 'muted hint' }, `Ошибка: ${error?.message ?? error}`),
       newerData && h('button', {
         class: 'btn btn--primary btn--block',
-        onclick: async () => setStatus(UPDATE_RESULTS[await checkForUpdate()]),
+        onclick: async () => {
+          let result;
+          try {
+            result = await checkForUpdate();
+          } catch {
+            result = 'offline'; // the check itself failed: say so rather than show nothing
+          }
+          setStatus(UPDATE_RESULTS[result]);
+        },
       }, 'Проверить обновление'),
       h('button', { class: `btn btn--block${newerData ? '' : ' btn--primary'}`, onclick: save }, 'Сохранить данные в файл'),
       // Restoring over data from a newer version would replace it for good.

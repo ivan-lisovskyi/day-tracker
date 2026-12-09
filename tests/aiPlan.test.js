@@ -188,3 +188,33 @@ test('a target named like a built-in object key is not a setting', () => {
     assert.equal(describeProposal({ target, value: '07:00' }, settings), null, target); // and no throw
   }
 });
+
+test('undo puts back a plan that already had a clash before the change was accepted', () => {
+  const roundTrip = (undo) => JSON.parse(JSON.stringify(undo)); // undo records are kept in localStorage
+
+  // A workout made longer by hand runs into breakfast; the AI moves breakfast later.
+  const settings = createDefaultSettings();
+  settings.workout.durationMin = 40;
+  const before = structuredClone(settings);
+  const breakfast = roundTrip(applyProposal(settings, proposal({ target: 'block', blockId: 'breakfast', start: '10:00', end: '10:30' })));
+  assert.equal(revertProposal(settings, breakfast), true);
+  assert.deepEqual(settings, before);
+
+  // "Закрытие дня" set after bedtime by hand; the AI moves it back before bed.
+  const times = createDefaultSettings();
+  times.shutdownFrom = '01:30';
+  const shutdown = roundTrip(applyProposal(times, proposal({ target: 'shutdownFrom', value: '00:30' })));
+  assert.equal(revertProposal(times, shutdown), true);
+  assert.equal(times.shutdownFrom, '01:30');
+});
+
+test('undo still refuses a clash that is new since the change was accepted', () => {
+  const settings = createDefaultSettings();
+  settings.workout.durationMin = 40; // already runs into breakfast: that clash may come back
+  const breakfast = applyProposal(settings, proposal({ target: 'block', blockId: 'breakfast', start: '10:00', end: '10:30' }));
+  const old = breakfast.previous;
+  // Later a new block is put by hand where breakfast used to be.
+  settings.blocks.push({ ...settings.blocks.find((b) => b.id === 'breakfast'), id: 'reading', title: 'Чтение', ...old });
+  assert.equal(revertProposal(settings, breakfast), false);
+  assert.equal(settings.blocks.find((b) => b.id === 'breakfast').start, '10:00');
+});

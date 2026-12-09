@@ -145,7 +145,9 @@ export function describeProposal(proposal, settings) {
 
 /**
  * Applies a proposal to a settings draft. Returns what is needed to undo it, or null when the
- * proposal no longer fits (then nothing is changed).
+ * proposal no longer fits (then nothing is changed). The undo record also keeps the plan as it was
+ * right after the change (`planAfter`), so undo can tell a clash that was already there before
+ * the change from one that appeared later.
  */
 export function applyProposal(settings, proposal) {
   const described = describeProposal(proposal, settings);
@@ -158,19 +160,20 @@ export function applyProposal(settings, proposal) {
     };
     block.start = described.next.start;
     block.end = described.next.end;
-    return undo;
+    return { ...undo, planAfter: planShape(settings) };
   }
 
   const undo = { target: proposal.target, previous: settings[proposal.target], applied: described.next };
   settings[proposal.target] = described.next;
-  return undo;
+  return { ...undo, planAfter: planShape(settings) };
 }
 
 /**
  * Puts back what applyProposal changed. Returns false and changes nothing when that is no longer
  * safe: the setting was changed again since (or the block deleted), or the old value would now
- * break the order of the day or overlap another block. Undo records saved before `applied` was
- * kept are only checked for fit.
+ * break the order of the day or overlap another block in a way it would not have right after the
+ * change. A clash that was already there before the change comes back with it: that is "как было".
+ * Undo records saved without `applied` / `planAfter` are checked strictly.
  */
 export function revertProposal(settings, undo) {
   const known = Object.hasOwn(undo, 'applied');
@@ -178,23 +181,22 @@ export function revertProposal(settings, undo) {
     const block = settings.blocks.find((item) => item.id === undo.blockId);
     if (!block) return false;
     if (known && (block.start !== undo.applied.start || block.end !== undo.applied.end)) return false;
-    const restored = { ...block, start: undo.previous.start, end: undo.previous.end };
-    if (undo.previous.end === undefined) delete restored.end;
-    const [start, end] = blockSpan(restored, settings);
-    const overlaps = settings.blocks.some((other) => {
-      if (other.id === block.id) return false;
-      const [otherStart, otherEnd] = blockSpan(other, settings);
-      return otherStart < otherEnd && start < otherEnd && otherStart < end;
-    });
-    if (overlaps) return false;
-    block.start = restored.start;
-    if (restored.end === undefined) delete block.end;
-    else block.end = restored.end;
+    const clashesNow = blockClashes(settings, block.id, undo.previous);
+    const clashedBefore = new Set(undo.planAfter ? blockClashes(undo.planAfter, block.id, undo.previous) : []);
+    if (clashesNow.some((id) => !clashedBefore.has(id))) return false;
+    block.start = undo.previous.start;
+    if (undo.previous.end === undefined) delete block.end;
+    else block.end = undo.previous.end;
     return true;
   }
   if (known && settings[undo.target] !== undo.applied) return false;
-  if (Object.hasOwn(TIME_TARGETS, undo.target)
-    && !isDayOrderValid({ ...settings, [undo.target]: undo.previous }, undo.target)) return false;
+  if (Object.hasOwn(TIME_TARGETS, undo.target)) {
+    const fitsNow = isDayOrderValid({ ...settings, [undo.target]: undo.previous }, undo.target);
+    // Did not fit right after the change either: the day was already out of order before it.
+    const alreadyOff = Boolean(undo.planAfter)
+      && !isDayOrderValid({ ...undo.planAfter, [undo.target]: undo.previous }, undo.target);
+    if (!fitsNow && !alreadyOff) return false;
+  }
   settings[undo.target] = undo.previous;
   return true;
 }
@@ -240,6 +242,28 @@ function isDayOrderValid(settings, changed) {
     shutdownFrom: () => at('wakeTarget') < at('shutdownFrom') && at('shutdownFrom') <= at('bedTarget'),
   };
   return checks[changed]();
+}
+
+/** The parts of the plan that decide clashes, small enough to keep in an undo record. */
+function planShape(settings) {
+  return {
+    dayBoundary: settings.dayBoundary,
+    workout: { durationMin: settings.workout.durationMin, restDurationMin: settings.workout.restDurationMin },
+    ...Object.fromEntries(Object.keys(TIME_TARGETS).map((key) => [key, settings[key]])),
+    blocks: settings.blocks.map(({ id, kind, start, end }) => ({ id, kind, start, end })),
+  };
+}
+
+/** Ids of the blocks that block `blockId`, put at `place` ({ start, end }), would overlap in this plan. */
+function blockClashes(plan, blockId, place) {
+  const self = plan.blocks.find((item) => item.id === blockId);
+  if (!self) return [];
+  const [start, end] = blockSpan({ ...self, start: place.start, end: place.end }, plan);
+  return plan.blocks.filter((other) => {
+    if (other.id === blockId) return false;
+    const [otherStart, otherEnd] = blockSpan(other, plan);
+    return otherStart < otherEnd && start < otherEnd && otherStart < end;
+  }).map((other) => other.id);
 }
 
 /** Start and end of a template block in day minutes; a workout block is as long as the longer variant. */
