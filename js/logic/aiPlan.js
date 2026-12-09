@@ -176,6 +176,8 @@ export function applyProposal(settings, proposal) {
  * Undo records saved without `applied` / `planAfter` are checked strictly.
  */
 export function revertProposal(settings, undo) {
+  // A damaged record (it is read back from storage) undoes nothing rather than write junk into the plan.
+  if (!isUndoRecord(undo)) return false;
   const known = Object.hasOwn(undo, 'applied');
   if (undo.target === 'block') {
     const block = settings.blocks.find((item) => item.id === undo.blockId);
@@ -301,6 +303,17 @@ function lossWarning(saved, settings) {
 }
 
 // ---------- internals ----------
+
+/** An undo record of a change this module makes: a known setting, or a block with its old place. */
+function isUndoRecord(undo) {
+  if (typeof undo !== 'object' || undo === null) return false;
+  if (undo.target === 'block') {
+    return typeof undo.previous === 'object' && undo.previous !== null && typeof undo.previous.start === 'string';
+  }
+  return typeof undo.target === 'string'
+    && (Object.hasOwn(TIME_TARGETS, undo.target) || Object.hasOwn(COUNT_TARGETS, undo.target))
+    && Object.hasOwn(undo, 'previous');
+}
 
 /** "9:5" is not a time; "09:05" and "9:05" are. Returns "HH:MM" or null. */
 function normalizeTime(value) {

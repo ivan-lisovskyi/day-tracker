@@ -168,6 +168,23 @@ test('undo still works for changes accepted before it checked them (saved withou
   assert.deepEqual(settings, before);
 });
 
+test('undo refuses a damaged undo record and leaves the plan as it is', () => {
+  const settings = createDefaultSettings();
+  const before = structuredClone(settings);
+  const damaged = [
+    {},
+    { target: 'constructor', previous: 'x' },
+    { target: 'dayBoundary', previous: '00:00' }, // a setting the AI never changes
+    { target: 'block', blockId: 'code' }, // no old place to go back to
+    { target: 'block', blockId: 'code', previous: 'x' },
+  ];
+  for (const undo of damaged) {
+    assert.doesNotThrow(() => revertProposal(settings, undo), JSON.stringify(undo));
+    assert.equal(revertProposal(settings, undo), false, JSON.stringify(undo));
+    assert.deepEqual(settings, before, JSON.stringify(undo));
+  }
+});
+
 test('undo of several changes works in whatever order they depend on each other', () => {
   const settings = createDefaultSettings();
   const before = structuredClone(settings);

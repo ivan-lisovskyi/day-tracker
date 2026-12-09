@@ -291,8 +291,10 @@ function aiError(weekStart) {
 function aiReviewCard(session, settings, redraw) {
   const rows = session.proposals.map((proposal, index) => {
     if (proposal.status === 'rejected') return null;
-    if (proposal.status === 'accepted') return proposalRow(proposal, proposal.shown, null, 'Принято ✓');
-    if (proposal.status === 'kept') return proposalRow(proposal, proposal.shown, null, 'Осталось');
+    if (proposal.status === 'accepted' || proposal.status === 'kept') {
+      if (!isShown(proposal.shown)) return null; // a damaged entry: nothing to show it with
+      return proposalRow(proposal, proposal.shown, null, proposal.status === 'accepted' ? 'Принято ✓' : 'Осталось');
+    }
     const described = describeProposal(proposal, settings);
     return described && proposalRow(proposal, described, {
       accept: () => acceptProposal(index, redraw),
@@ -329,6 +331,12 @@ function aiReviewCard(session, settings, redraw) {
       }, 'Закрыть разбор'),
     ),
   );
+}
+
+/** What a decided proposal was saved with to show it: { title, from, to }. */
+function isShown(shown) {
+  return typeof shown === 'object' && shown !== null
+    && ['title', 'from', 'to'].every((key) => typeof shown[key] === 'string');
 }
 
 /** One proposal: what changes, why, and the two buttons (a badge instead once it is decided). */

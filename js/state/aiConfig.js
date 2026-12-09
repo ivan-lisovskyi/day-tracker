@@ -46,10 +46,26 @@ export const isAiConfigured = () => {
   return Boolean(endpoint && accessCode);
 };
 
-/** The saved review: { weekStart, review, model, proposals: [{ …, status, undo? }] }, or null. */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The saved review: { weekStart, review, model, proposals: [{ …, status, undo?, shown? }] }, or null.
+ * A damaged entry reads as a rejected proposal, and an accepted one with nothing to undo it with as
+ * kept, so the card neither breaks nor offers what it cannot do. Every proposal keeps its place:
+ * the buttons and the "replace?" question go by position.
+ */
 export function loadPlanSession() {
   const session = read(SESSION_KEY);
-  return session && typeof session.weekStart === 'string' && Array.isArray(session.proposals) ? session : null;
+  if (!session || typeof session.weekStart !== 'string' || !Array.isArray(session.proposals)) return null;
+  return {
+    ...session,
+    review: typeof session.review === 'string' ? session.review : '',
+    proposals: session.proposals.map((proposal) => {
+      if (!isRecord(proposal)) return { status: 'rejected' };
+      if (proposal.status === 'accepted' && !isRecord(proposal.undo)) return { ...proposal, status: 'kept' };
+      return proposal;
+    }),
+  };
 }
 
 export function savePlanSession(session) {
