@@ -181,3 +181,21 @@ test('own timed tasks become marker blocks in time order, also on sick days and 
   assert.equal(ownDuringLesson.start, 870); // not moved by the lesson
   assert.equal(ownDuringLesson.conflict, undefined);
 });
+
+test('a movable marker (start = end) inside the lesson window stays, flagged as a conflict, with its task', () => {
+  const withMarker = {
+    ...settings,
+    blocks: [...settings.blocks, {
+      id: 'call', title: 'Звонок', kind: 'focus', start: '11:00', end: '11:00', movable: true,
+      tasks: [{ id: 'call', title: 'Позвонить в автошколу' }],
+    }],
+  };
+  const day = { drivingLesson: { start: '11:00', end: '12:00' } };
+  const { blocks, unplaced } = buildDaySchedule({ settings: withMarker, dayKey: TUESDAY, day });
+
+  const call = byId(blocks, 'call');
+  assert.ok(call, `the marker vanished:\n${view(blocks).join('\n')}`);
+  assert.equal(call.conflict, true);
+  assert.deepEqual(call.tasks.map((t) => t.id), ['call']);
+  assert.deepEqual(unplaced, []);
+});

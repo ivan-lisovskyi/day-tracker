@@ -171,7 +171,8 @@ function applyDrivingLesson(blocks, lesson, settings) {
       (block.kind === 'free' ? freeSlots : kept).push({ ...block });
     } else if (block.kind === 'free') {
       freeSlots.push(...outsidePieces(block, windowStart, windowEnd));
-    } else if (block.movable) {
+    } else if (block.movable && overlap > 0) {
+      // A marker (start = end) has no minutes to move: it falls through and stays as a conflict.
       kept.push(...outsidePieces(block, windowStart, windowEnd));
       displaced.push({ block, minutes: overlap });
     } else {
