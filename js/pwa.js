@@ -12,8 +12,21 @@ export function shouldUseServiceWorker(location = window.location) {
   return location.protocol === 'https:' || new URLSearchParams(location.search).has('sw');
 }
 
+/** Unregisters every service worker of this site; returns how many there were. */
+export async function removeServiceWorkers(container = navigator.serviceWorker) {
+  const registrations = await container.getRegistrations();
+  await Promise.all(registrations.map((registration) => registration.unregister()));
+  return registrations.length;
+}
+
 export async function registerServiceWorker() {
-  if (!('serviceWorker' in navigator) || !shouldUseServiceWorker()) return;
+  if (!('serviceWorker' in navigator)) return;
+  if (!shouldUseServiceWorker()) {
+    // A local run without ?sw: drop a worker left by an earlier ?sw visit, or it would keep
+    // serving the old cached files and hide every edit. (On https this branch never runs.)
+    removeServiceWorkers().catch(() => {});
+    return;
+  }
 
   const hadController = Boolean(navigator.serviceWorker.controller);
   let registration;
