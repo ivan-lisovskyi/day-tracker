@@ -482,7 +482,12 @@ label.card__title {
   background: var(--surface-2);
 }
 
+/* iOS Safari sizes a native time field by its own content and ignores width/min-width,
+   so in a grid column it slid under its neighbour or out of the card. Without the native
+   appearance it takes the width it is given; the picker still opens on tap. */
 .input--time {
+  -webkit-appearance: none;
+  appearance: none;
   min-width: 104px;
   text-align: center;
 }
@@ -1624,14 +1629,6 @@ a.week-strip__day:active {
   width: 100%;
   min-width: 0;
   color: var(--text);
-}
-
-/* iOS Safari sizes a native time field by its own content and ignores
-   width/min-width, so in the narrow 108px column it slid under its neighbour. */
-.own-row .input--time,
-.own-add .input--time {
-  -webkit-appearance: none;
-  appearance: none;
 }
 
 .own-row__remove,
