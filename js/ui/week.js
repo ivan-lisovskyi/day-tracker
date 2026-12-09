@@ -220,17 +220,31 @@ async function askAi(stats) {
   redrawWeek?.();
 }
 
-/** Changes the saved review and redraws; `change` gets the session and may return false to do nothing. */
-function updateSession(redraw, change) {
+/**
+ * Changes the saved review and redraws; `change` gets the session and may return false to do nothing.
+ * `drawn` is the review the card on screen was drawn from (see isStillSaved).
+ */
+function updateSession(redraw, drawn, change) {
   const session = loadPlanSession();
-  if (!session || change(session) === false) return;
+  if (!isStillSaved(drawn, session) || change(session) === false) {
+    redraw();
+    return;
+  }
   savePlanSession(session);
   dropErrorShownOn(session.weekStart);
   redraw();
 }
 
-function acceptProposal(index, redraw) {
-  updateSession(redraw, (session) => {
+/**
+ * Another tab may have changed or replaced the saved review since the card was drawn (the buttons go
+ * by position): then nothing is done, and the card is drawn again as the review is now.
+ */
+function isStillSaved(drawn, session) {
+  return session !== null && JSON.stringify(session) === drawn;
+}
+
+function acceptProposal(index, redraw, drawn) {
+  updateSession(redraw, drawn, (session) => {
     const proposal = session.proposals[index];
     let shown = null;
     let undo = null;
@@ -249,8 +263,8 @@ function acceptProposal(index, redraw) {
  * A change that can no longer be undone safely (changed by hand since, or the old value no longer
  * fits) stays as it is and is marked "kept", so the button does not linger doing nothing.
  */
-function undoAccepted(redraw) {
-  updateSession(redraw, (session) => {
+function undoAccepted(redraw, drawn) {
+  updateSession(redraw, drawn, (session) => {
     const accepted = session.proposals.filter((proposal) => proposal.status === 'accepted').reverse();
     let reverted = new Set();
     store.update((draft) => {
@@ -300,6 +314,7 @@ function aiError(weekStart) {
 }
 
 function aiReviewCard(session, settings, redraw) {
+  const drawn = JSON.stringify(session);
   const rows = session.proposals.map((proposal, index) => {
     if (proposal.status === 'rejected') return null;
     if (proposal.status === 'accepted' || proposal.status === 'kept') {
@@ -308,8 +323,8 @@ function aiReviewCard(session, settings, redraw) {
     }
     const described = describeProposal(proposal, settings);
     return described && proposalRow(proposal, described, {
-      accept: () => acceptProposal(index, redraw),
-      reject: () => updateSession(redraw, (s) => { s.proposals[index].status = 'rejected'; }),
+      accept: () => acceptProposal(index, redraw, drawn),
+      reject: () => updateSession(redraw, drawn, (s) => { s.proposals[index].status = 'rejected'; }),
     });
   });
   const pending = session.proposals.filter((proposal) => proposal.status === 'pending');
@@ -331,12 +346,14 @@ function aiReviewCard(session, settings, redraw) {
       'Что помечено «Осталось», вернуть сразу нельзя: с тех пор это уже поменяли в настройках, '
       + 'или старое значение не подходит к текущему плану. Если нужно, поправь это в настройках.'),
     h('div', { class: 'ai-review__actions' },
-      accepted && h('button', { class: 'btn', onclick: () => undoAccepted(redraw) }, 'Вернуть как было'),
+      accepted && h('button', { class: 'btn', onclick: () => undoAccepted(redraw, drawn) }, 'Вернуть как было'),
       h('button', {
         class: 'btn btn--ghost',
         onclick: () => {
-          savePlanSession(null);
-          dropErrorShownOn(session.weekStart); // a running request keeps going, and the button off
+          if (isStillSaved(drawn, loadPlanSession())) {
+            savePlanSession(null);
+            dropErrorShownOn(session.weekStart); // a running request keeps going, and the button off
+          }
           redraw();
         },
       }, 'Закрыть разбор'),

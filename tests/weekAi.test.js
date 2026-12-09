@@ -142,7 +142,7 @@ test('an error not seen yet stays when the user leaves the Week tab', async () =
   leave();
 });
 
-test('a card drawn before another tab replaced the review does not act on the new one', { todo: 'next commit' }, async () => {
+test('a card drawn before another tab replaced the review does not act on the new one', async () => {
   for (const action of ['Принять', 'Отклонить', 'Закрыть разбор']) {
     saveRaw(review(thisMonday, 'Эта', [{ ...wake, status: 'pending' }]));
     const week = await freshWeek();
@@ -157,6 +157,24 @@ test('a card drawn before another tab replaced the review does not act on the ne
     assert.match(page.aiCard(root), /Из другой вкладки/, action); // now shows the review as it is
     leave();
   }
+});
+
+test('the review buttons work one after another in the same tab', async () => {
+  saveRaw(review(thisMonday, 'Эта', [{ ...wake, status: 'pending' }, { ...goal, status: 'pending' }]));
+  const week = await freshWeek();
+  const root = page.screen();
+  const leave = week.render(root);
+  page.press(root, 'Принять'); // Подъём
+  assert.equal(store.getData().settings.wakeTarget, '08:30');
+  page.press(root, 'Отклонить'); // Отклики
+  assert.deepEqual(saved().proposals.map((proposal) => proposal.status), ['accepted', 'rejected']);
+  page.press(root, 'Вернуть как было');
+  assert.equal(store.getData().settings.wakeTarget, initialSettings.wakeTarget);
+  assert.deepEqual(saved().proposals.map((proposal) => proposal.status), ['pending', 'rejected']);
+  page.press(root, 'Закрыть разбор');
+  assert.equal(saved(), null);
+  assert.equal(page.hasButton(root, 'Подстроить план с ИИ'), true);
+  leave();
 });
 
 test('a review that cannot be stored is kept while the app is open, and the user is told', { todo: 'next commit' }, async () => {
