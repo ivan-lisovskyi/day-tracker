@@ -226,6 +226,7 @@ test('a new review asks first when it would replace another week\'s review that 
   assert.equal(replaceReviewWarning(null, '2026-11-30'), null); // nothing saved
   assert.equal(replaceReviewWarning(saved('accepted'), '2026-11-23'), null); // same week: its card is shown instead
   assert.equal(replaceReviewWarning(saved('rejected', 'kept'), '2026-11-30'), null); // all decided, no undo left
+  assert.equal(replaceReviewWarning({ weekStart: '2026-11-23', proposals: [null, 'x'] }, '2026-11-30'), null); // damaged entries
 
   const withUndo = replaceReviewWarning(saved('accepted', 'pending'), '2026-11-30');
   assert.match(withUndo, /23\.11/);

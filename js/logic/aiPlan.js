@@ -229,8 +229,8 @@ export function revertAll(settings, undos) {
  */
 export function replaceReviewWarning(saved, weekStart) {
   if (!saved || saved.weekStart === weekStart) return null;
-  const accepted = saved.proposals.some((proposal) => proposal.status === 'accepted');
-  const pending = saved.proposals.some((proposal) => proposal.status === 'pending');
+  const accepted = saved.proposals.some((proposal) => proposal?.status === 'accepted');
+  const pending = saved.proposals.some((proposal) => proposal?.status === 'pending');
   if (!accepted && !pending) return null;
   const [, month, day] = saved.weekStart.split('-');
   return [
