@@ -21,6 +21,22 @@ export function normalizeEndpoint(value) {
   return text;
 }
 
+/**
+ * A signal that gives up after `ms`. iOS before 16 has no AbortSignal.timeout: there a timer
+ * aborts it, so a server that never answers cannot leave the request waiting forever.
+ */
+function timeoutSignal(ms) {
+  let fired = false;
+  if (typeof AbortSignal.timeout === 'function') {
+    const signal = AbortSignal.timeout(ms);
+    signal.addEventListener('abort', () => { fired = true; });
+    return { signal, fired: () => fired, clear: () => {} };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => { fired = true; controller.abort(); }, ms);
+  return { signal: controller.signal, fired: () => fired, clear: () => clearTimeout(timer) };
+}
+
 /** What is wrong with the address or code before anything is sent (a message in Russian), or null. */
 export function configProblem(config = getAiConfig()) {
   if (!normalizeEndpoint(config.endpoint) || !config.accessCode) {
@@ -38,21 +54,30 @@ export function configProblem(config = getAiConfig()) {
  * @returns {Promise<{ review: string, proposals: object[], model?: string }>}
  * @throws {Error} with a message in Russian that can be shown as is
  */
-export async function requestPlan({ stats, plan }, { fetch: fetchImpl = fetch, config = getAiConfig() } = {}) {
+export async function requestPlan({ stats, plan }, { fetch: fetchImpl = fetch, config = getAiConfig(), timeoutMs = TIMEOUT_MS } = {}) {
   const problem = configProblem(config);
   if (problem) throw new Error(problem);
   const endpoint = normalizeEndpoint(config.endpoint);
 
+  const timeout = timeoutSignal(timeoutMs);
+  try {
+    return await sendPlan(fetchImpl, endpoint, config.accessCode, { stats, plan }, timeout);
+  } finally {
+    timeout.clear();
+  }
+}
+
+async function sendPlan(fetchImpl, endpoint, accessCode, payload, timeout) {
   let response;
   try {
     response = await fetchImpl(`${endpoint}/plan`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.accessCode}` },
-      body: JSON.stringify({ stats, plan }),
-      signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(TIMEOUT_MS) : undefined, // iOS < 16 has none
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessCode}` },
+      body: JSON.stringify(payload),
+      signal: timeout.signal,
     });
   } catch (error) {
-    throw new Error(error?.name === 'TimeoutError'
+    throw new Error(timeout.fired() || error?.name === 'TimeoutError'
       ? 'Сервер ИИ не ответил за минуту. Попробуй ещё раз.'
       : 'Нет связи с сервером ИИ. Проверь интернет и адрес сервера в настройках.');
   }

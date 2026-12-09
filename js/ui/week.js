@@ -10,7 +10,7 @@ import { buildWeekStats } from '../logic/weekStats.js';
 import { hasPlan } from '../logic/ownTasks.js';
 import { forgivenNote, formatDayShort, formatWeekRange, weekToText } from '../logic/exportText.js';
 import {
-  applyProposal, buildPlanContext, describeProposal, replaceReviewWarning, revertAll, reviewChangedWarning, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, revertAll, reviewAgreement, reviewChangedWarning, sanitizeProposals,
 } from '../logic/aiPlan.js';
 import { configProblem, requestPlan } from '../aiClient.js';
 import { isAiConfigured, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
@@ -174,10 +174,9 @@ async function askAi(stats) {
     return;
   }
   const settings = () => store.getData().settings;
-  const saved = loadPlanSession();
-  const warning = replaceReviewWarning(saved, stats.week.start, settings());
-  if (warning && !window.confirm(warning)) return;
-  const agreed = JSON.stringify(saved);
+  // What the user agrees to: the saved review as it is now, and what replacing it would lose.
+  const agreed = reviewAgreement(loadPlanSession(), stats.week.start, settings());
+  if (agreed.warning && !window.confirm(agreed.warning)) return;
   aiState = { status: 'loading' };
   redrawWeek?.();
   try {
@@ -292,6 +291,9 @@ function aiReviewCard(session, settings, redraw) {
 
   return h('section', { class: 'card ai-review' },
     h('h2', { class: 'card__title' }, 'Разбор недели с ИИ'),
+    // A request made on another week can end while this review is on screen (for example
+    // "Новый разбор не сохранён…" after a "no"): say how it ended here too.
+    aiState.status === 'error' && h('p', { class: 'hint hint--warning hint--top', role: 'alert' }, aiState.message),
     h('p', { class: 'ai-review__text' }, session.review),
     session.proposals.length === 0 && h('p', { class: 'muted hint' }, 'Менять план Claude не предложил.'),
     h('ul', { class: 'proposals' }, rows),

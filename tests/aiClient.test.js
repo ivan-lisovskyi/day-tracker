@@ -40,15 +40,19 @@ test('errors become messages that can be shown as is', async () => {
   }), /не ответил/);
 });
 
-test('works on browsers without AbortSignal.timeout (iOS before 16)', async () => {
+test('works on browsers without AbortSignal.timeout (iOS before 16), and still gives up on a silent server', async () => {
   const original = AbortSignal.timeout;
   AbortSignal.timeout = undefined;
   try {
-    const fetch = async (_url, options) => {
-      assert.equal(options.signal, undefined);
-      return new Response(JSON.stringify({ review: 'Ок', proposals: [] }), { status: 200 });
-    };
-    assert.equal((await requestPlan({ stats: {}, plan: {} }, { fetch, config })).review, 'Ок');
+    const answers = async () => new Response(JSON.stringify({ review: 'Ок', proposals: [] }), { status: 200 });
+    assert.equal((await requestPlan({ stats: {}, plan: {} }, { fetch: answers, config })).review, 'Ок');
+
+    // A server that never answers must not leave "Claude разбирает неделю…" on forever.
+    const silent = (_url, options) => new Promise((_resolve, reject) => {
+      assert.ok(options.signal, 'a signal is passed even without AbortSignal.timeout');
+      options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    });
+    await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: silent, config, timeoutMs: 20 }), /не ответил/);
   } finally {
     AbortSignal.timeout = original;
   }

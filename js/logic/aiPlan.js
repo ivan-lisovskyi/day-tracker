@@ -222,6 +222,9 @@ export function revertAll(settings, undos) {
   return { reverted, kept: left };
 }
 
+/** Statuses the review card shows without buttons; any other proposal still waits for a decision. */
+const DECIDED = new Set(['accepted', 'rejected', 'kept']);
+
 /**
  * Only one review is kept. Asking for one on another week replaces it: returns the question to ask
  * first, or null when nothing that matters would go (nothing saved, the same week, or every
@@ -230,9 +233,33 @@ export function revertAll(settings, undos) {
  */
 export function replaceReviewWarning(saved, weekStart, settings = null) {
   if (!saved || saved.weekStart === weekStart) return null;
-  const accepted = saved.proposals.some((proposal) => proposal?.status === 'accepted');
-  const pending = saved.proposals.some((proposal) => proposal?.status === 'pending'
-    && (!settings || describeProposal(proposal, settings)));
+  return lossWarning(saved, settings);
+}
+
+/** What the user agrees to when answering the question: the review as it was, and the question. */
+export function reviewAgreement(saved, weekStart, settings = null) {
+  return { snapshot: JSON.stringify(saved ?? null), warning: replaceReviewWarning(saved, weekStart, settings) };
+}
+
+/**
+ * Claude answers in a few seconds to a minute, and meanwhile the saved review can change (a
+ * proposal accepted, a hidden one fitting again after a settings change, or one saved by another
+ * tab, even for the same week). Returns the question to ask again before replacing it, or null.
+ */
+export function reviewChangedWarning(agreed, current, weekStart, settings = null) {
+  const now = lossWarning(current, settings);
+  if (!now) return null;
+  if (JSON.stringify(current ?? null) === agreed.snapshot && now === agreed.warning) return null;
+  return now;
+}
+
+/** The question about what replacing this review would lose, whatever its week; null when nothing. */
+function lossWarning(saved, settings) {
+  if (!saved) return null;
+  const proposals = Array.isArray(saved.proposals) ? saved.proposals : [];
+  const accepted = proposals.some((proposal) => proposal?.status === 'accepted');
+  const pending = proposals.some((proposal) => proposal && typeof proposal === 'object'
+    && !DECIDED.has(proposal.status) && (!settings || describeProposal(proposal, settings)));
   if (!accepted && !pending) return null;
   let which = 'сохранённый разбор';
   if (isRealDateKey(saved.weekStart)) {
@@ -245,16 +272,6 @@ export function replaceReviewWarning(saved, weekStart, settings = null) {
     pending && 'Нерешённые предложения оттуда пропадут.',
     'Продолжить?',
   ].filter(Boolean).join(' ');
-}
-
-/**
- * Claude answers in a few seconds to a minute, and meanwhile the saved review can change (a
- * proposal accepted, or another request saved one). `agreed` is that review as it was when the
- * user said yes (JSON text). Returns the question to ask again before replacing it, or null.
- */
-export function reviewChangedWarning(agreed, current, weekStart, settings = null) {
-  if (JSON.stringify(current) === agreed) return null;
-  return replaceReviewWarning(current, weekStart, settings);
 }
 
 // ---------- internals ----------
