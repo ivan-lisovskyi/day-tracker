@@ -394,7 +394,7 @@ function proposalRow(proposal, shown, actions, badge) {
     ),
     h('p', { class: 'proposal__change' },
       h('span', { class: 'proposal__from' }, shown.from), ' → ', h('strong', {}, shown.to)),
-    proposal.reason && h('p', { class: 'proposal__reason' }, proposal.reason),
+    typeof proposal.reason === 'string' && proposal.reason && h('p', { class: 'proposal__reason' }, proposal.reason),
     actions && h('div', { class: 'proposal__actions' },
       h('button', { class: 'btn btn--primary', onclick: actions.accept }, 'Принять'),
       h('button', { class: 'btn', onclick: actions.reject }, 'Отклонить'),

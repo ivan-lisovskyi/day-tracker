@@ -84,10 +84,11 @@ test('a damaged saved review does not break the Week screen', async () => {
 });
 
 test('a saved review that is not text is not shown as "[object Object]"', async () => {
-  saveRaw({ weekStart: thisMonday, review: { not: 'text' }, proposals: [] });
+  saveRaw({ weekStart: thisMonday, review: { not: 'text' }, proposals: [{ ...wake, reason: { not: 'text' } }] });
   const week = await freshWeek();
   const root = page.screen();
   const leave = week.render(root);
+  assert.match(page.aiCard(root), /08:30/, 'the proposal is shown');
   assert.doesNotMatch(page.aiCard(root), /object Object/);
   leave();
 });
