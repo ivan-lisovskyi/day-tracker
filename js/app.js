@@ -22,13 +22,15 @@ const routes = { today, week, settings, day: pastDay, plan: planDay };
 const screenEl = document.getElementById('screen');
 const titleEl = document.getElementById('screen-title');
 let cleanupScreen = null;
+let shownRoute = null;
 
 function currentRoute() {
   return parseRoute(location.hash, dayKeyFor(new Date(), store.getData().settings.dayBoundary));
 }
 
 function render() {
-  const { name, dayKey } = currentRoute();
+  shownRoute = currentRoute();
+  const { name, dayKey } = shownRoute;
   const screen = routes[name];
   const tab = screen.tab ?? name;
   if (!['day', 'plan', 'week'].includes(name)) week.forgetReturnWeek();
@@ -59,7 +61,34 @@ window.addEventListener('error', (event) => {
   renderErrorScreen(screenEl, event.error ?? event.message);
 });
 
+/**
+ * The day turns while the app stays open (often overnight in the background): a planned day
+ * becomes today, so its plan screen gives way to "Сегодня". Not while typing: the next check does it.
+ */
+function followDayChange() {
+  const route = currentRoute();
+  if (route.name === shownRoute.name && route.dayKey === shownRoute.dayKey) return;
+  const active = document.activeElement;
+  if (active && screenEl.contains(active) && active.matches('input, textarea, select')) return;
+  render();
+}
+
+/**
+ * Most fields save on "change", which fires when they lose focus. iOS may close the app in the
+ * background without that, so typed text is committed as the app is hidden.
+ */
+function commitTyping() {
+  const active = document.activeElement;
+  if (active && screenEl.contains(active) && active.matches('input, textarea')) active.blur();
+}
+
 window.addEventListener('hashchange', render);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') followDayChange();
+  else commitTyping();
+});
+window.addEventListener('pagehide', commitTyping);
+setInterval(followDayChange, 30_000);
 render();
 
 registerServiceWorker();
