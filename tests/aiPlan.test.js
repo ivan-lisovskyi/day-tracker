@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, replaceReviewWarning, revertAll, revertProposal,
-  sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, replaceReviewWarning, reviewChangedWarning, revertAll,
+  revertProposal, sanitizeProposals,
 } from '../js/logic/aiPlan.js';
 import { createDefaultSettings } from '../js/state/defaults.js';
 
@@ -235,4 +235,40 @@ test('a new review asks first when it would replace another week\'s review that 
   const undecided = replaceReviewWarning(saved('pending'), '2026-11-30');
   assert.match(undecided, /23\.11/);
   assert.doesNotMatch(undecided, /Вернуть как было/);
+});
+
+test('the question names everything that would go, and only what is shown', () => {
+  const settings = createDefaultSettings();
+  const shown = proposal({ target: 'wakeTarget', value: '08:30' });
+  const hidden = proposal({ target: 'block', blockId: 'no-such-block', start: '10:00', end: '11:00' }); // does not fit: not shown
+  const saved = (...proposals) => ({ weekStart: '2026-11-23', review: 'Текст', proposals });
+
+  const both = replaceReviewWarning(saved({ ...shown, status: 'accepted' }, { ...shown, status: 'pending' }), '2026-11-30', settings);
+  assert.match(both, /Вернуть как было/);
+  assert.match(both, /Нерешённые/);
+
+  // Undecided but hidden proposals are not "lost": the user never saw them.
+  assert.equal(replaceReviewWarning(saved({ ...hidden, status: 'pending' }), '2026-11-30', settings), null);
+  assert.match(replaceReviewWarning(saved({ ...shown, status: 'pending' }), '2026-11-30', settings), /Нерешённые/);
+
+  // A damaged week start never shows up as "undefined".
+  const damaged = replaceReviewWarning({ weekStart: 'abc', proposals: [{ status: 'accepted' }] }, '2026-11-30');
+  assert.doesNotMatch(damaged, /undefined/);
+  assert.match(damaged, /Новый разбор заменит/);
+});
+
+test('if the saved review changed while Claude was answering, the user is asked again', () => {
+  const pending = { weekStart: '2026-11-23', review: 'Текст', proposals: [{ status: 'pending' }] };
+  const accepted = { ...pending, proposals: [{ status: 'accepted' }] };
+  const snapshot = (session) => JSON.stringify(session);
+
+  assert.equal(reviewChangedWarning(snapshot(pending), pending, '2026-11-30'), null); // unchanged: the first answer stands
+  assert.equal(reviewChangedWarning(snapshot(null), null, '2026-11-30'), null); // still nothing saved
+  // Accepted something in the meantime: ask again, now about the undo.
+  assert.match(reviewChangedWarning(snapshot(pending), accepted, '2026-11-30'), /Вернуть как было/);
+  // A review saved in the meantime by another request: ask too.
+  assert.match(reviewChangedWarning(snapshot(null), accepted, '2026-11-30'), /Вернуть как было/);
+  // Changed, but nothing left to lose (closed, or every proposal rejected): no question.
+  assert.equal(reviewChangedWarning(snapshot(pending), null, '2026-11-30'), null);
+  assert.equal(reviewChangedWarning(snapshot(pending), { ...pending, proposals: [{ status: 'rejected' }] }, '2026-11-30'), null);
 });

@@ -10,9 +10,9 @@ import { buildWeekStats } from '../logic/weekStats.js';
 import { hasPlan } from '../logic/ownTasks.js';
 import { forgivenNote, formatDayShort, formatWeekRange, weekToText } from '../logic/exportText.js';
 import {
-  applyProposal, buildPlanContext, describeProposal, replaceReviewWarning, revertAll, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, replaceReviewWarning, revertAll, reviewChangedWarning, sanitizeProposals,
 } from '../logic/aiPlan.js';
-import { requestPlan } from '../aiClient.js';
+import { configProblem, requestPlan } from '../aiClient.js';
 import { isAiConfigured, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
 
 export const title = 'Неделя';
@@ -166,12 +166,29 @@ function exportCard(stats, state, onCopy) {
 // ---------- AI review ----------
 
 async function askAi(stats) {
-  const warning = replaceReviewWarning(loadPlanSession(), stats.week.start);
+  if (aiState.status === 'loading') return; // one request at a time
+  const problem = configProblem(); // a wrong address or code: say so before asking anything
+  if (problem) {
+    aiState = { status: 'error', message: problem };
+    redrawWeek?.();
+    return;
+  }
+  const settings = () => store.getData().settings;
+  const saved = loadPlanSession();
+  const warning = replaceReviewWarning(saved, stats.week.start, settings());
   if (warning && !window.confirm(warning)) return;
+  const agreed = JSON.stringify(saved);
   aiState = { status: 'loading' };
   redrawWeek?.();
   try {
-    const reply = await requestPlan({ stats, plan: buildPlanContext(store.getData().settings) });
+    const reply = await requestPlan({ stats, plan: buildPlanContext(settings()) });
+    // The saved review may have changed while Claude was answering: ask again before replacing it.
+    const again = reviewChangedWarning(agreed, loadPlanSession(), stats.week.start, settings());
+    if (again && !window.confirm(again)) {
+      aiState = { status: 'error', message: 'Новый разбор не сохранён: прежний остался как был.' };
+      redrawWeek?.();
+      return;
+    }
     savePlanSession({
       weekStart: stats.week.start,
       review: reply.review,
@@ -287,7 +304,11 @@ function aiReviewCard(session, settings, redraw) {
       accepted && h('button', { class: 'btn', onclick: () => undoAccepted(redraw) }, 'Вернуть как было'),
       h('button', {
         class: 'btn btn--ghost',
-        onclick: () => { savePlanSession(null); aiState = { status: 'idle' }; redraw(); },
+        onclick: () => {
+          savePlanSession(null);
+          if (aiState.status !== 'loading') aiState = { status: 'idle' }; // a running request keeps the button off
+          redraw();
+        },
       }, 'Закрыть разбор'),
     ),
   );

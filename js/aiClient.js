@@ -21,20 +21,27 @@ export function normalizeEndpoint(value) {
   return text;
 }
 
+/** What is wrong with the address or code before anything is sent (a message in Russian), or null. */
+export function configProblem(config = getAiConfig()) {
+  if (!normalizeEndpoint(config.endpoint) || !config.accessCode) {
+    return 'Сначала укажи адрес сервера и код доступа в настройках.';
+  }
+  // The code goes into a request header, and a browser refuses to send a header with, say,
+  // Cyrillic letters: without this check that refusal would show up as "no connection".
+  if (/[^\x20-\x7E]/.test(config.accessCode)) {
+    return 'Код доступа может содержать только латинские буквы, цифры и знаки. Проверь его в настройках.';
+  }
+  return null;
+}
+
 /**
  * @returns {Promise<{ review: string, proposals: object[], model?: string }>}
  * @throws {Error} with a message in Russian that can be shown as is
  */
 export async function requestPlan({ stats, plan }, { fetch: fetchImpl = fetch, config = getAiConfig() } = {}) {
+  const problem = configProblem(config);
+  if (problem) throw new Error(problem);
   const endpoint = normalizeEndpoint(config.endpoint);
-  if (!endpoint || !config.accessCode) {
-    throw new Error('Сначала укажи адрес сервера и код доступа в настройках.');
-  }
-  // The code goes into a request header, and a browser refuses to send a header with, say,
-  // Cyrillic letters: without this check that refusal would show up as "no connection".
-  if (/[^\x20-\x7E]/.test(config.accessCode)) {
-    throw new Error('Код доступа может содержать только латинские буквы, цифры и знаки. Проверь его в настройках.');
-  }
 
   let response;
   try {

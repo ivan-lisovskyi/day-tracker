@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeEndpoint, requestPlan } from '../js/aiClient.js';
+import { configProblem, normalizeEndpoint, requestPlan } from '../js/aiClient.js';
 
 const config = { endpoint: 'https://ai.example.workers.dev/', accessCode: 'code-code-code-code' };
 const reply = (status, body) => async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
@@ -64,4 +64,11 @@ test('an access code with non-Latin letters gets its own message, not "no connec
     requestPlan({ stats: {}, plan: {} }, { fetch, config: { ...config, accessCode: 'код-доступа-1234567' } }),
     /Код доступа.*латинск/,
   );
+});
+
+test('a wrong address or code is found before any question or request', () => {
+  assert.match(configProblem({ endpoint: '', accessCode: '' }), /Сначала укажи/);
+  assert.match(configProblem({ endpoint: 'http://ai.example.com', accessCode: 'abc123' }), /Сначала укажи/);
+  assert.match(configProblem({ endpoint: 'https://ai.example.workers.dev', accessCode: 'код' }), /латинск/);
+  assert.equal(configProblem({ endpoint: 'https://ai.example.workers.dev', accessCode: '26ecb0-test' }), null);
 });

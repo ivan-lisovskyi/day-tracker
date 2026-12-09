@@ -6,7 +6,7 @@
  * again before it is applied, so a broken or stale proposal can never change the plan.
  * Pure functions, no network and no storage.
  */
-import { formatMinutes, toDayMinutes } from './time.js';
+import { formatMinutes, isRealDateKey, toDayMinutes } from './time.js';
 
 export const MAX_PROPOSALS = 4;
 const MIN_BLOCK_MINUTES = 5;
@@ -225,21 +225,36 @@ export function revertAll(settings, undos) {
 /**
  * Only one review is kept. Asking for one on another week replaces it: returns the question to ask
  * first, or null when nothing that matters would go (nothing saved, the same week, or every
- * proposal there already decided and nothing left to undo).
+ * proposal there already decided and nothing left to undo). With `settings`, undecided proposals
+ * that no longer fit the plan (and so are not shown) do not count.
  */
-export function replaceReviewWarning(saved, weekStart) {
+export function replaceReviewWarning(saved, weekStart, settings = null) {
   if (!saved || saved.weekStart === weekStart) return null;
   const accepted = saved.proposals.some((proposal) => proposal?.status === 'accepted');
-  const pending = saved.proposals.some((proposal) => proposal?.status === 'pending');
+  const pending = saved.proposals.some((proposal) => proposal?.status === 'pending'
+    && (!settings || describeProposal(proposal, settings)));
   if (!accepted && !pending) return null;
-  const [, month, day] = saved.weekStart.split('-');
+  let which = 'сохранённый разбор';
+  if (isRealDateKey(saved.weekStart)) {
+    const [, month, day] = saved.weekStart.split('-');
+    which = `разбор недели с ${day}.${month}`;
+  }
   return [
-    `Новый разбор заменит разбор недели с ${day}.${month}.`,
-    accepted
-      ? 'Принятые там изменения останутся в плане, но вернуть их кнопкой «Вернуть как было» будет уже нельзя.'
-      : 'Нерешённые предложения оттуда пропадут.',
+    `Новый разбор заменит ${which}.`,
+    accepted && 'Принятые там изменения останутся в плане, но вернуть их кнопкой «Вернуть как было» будет уже нельзя.',
+    pending && 'Нерешённые предложения оттуда пропадут.',
     'Продолжить?',
-  ].join(' ');
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * Claude answers in a few seconds to a minute, and meanwhile the saved review can change (a
+ * proposal accepted, or another request saved one). `agreed` is that review as it was when the
+ * user said yes (JSON text). Returns the question to ask again before replacing it, or null.
+ */
+export function reviewChangedWarning(agreed, current, weekStart, settings = null) {
+  if (JSON.stringify(current) === agreed) return null;
+  return replaceReviewWarning(current, weekStart, settings);
 }
 
 // ---------- internals ----------
