@@ -25,6 +25,7 @@
  * Pure module (no storage access) so it can be tested in Node.
  */
 import { createDefaultSettings } from './defaults.js';
+import { isRealDateKey } from '../logic/time.js';
 
 /** Day modes (kept here, not imported from logic, so the data layer has no dependencies). */
 const DAY_MODES = ['normal', 'minimum', 'sick'];
@@ -99,14 +100,6 @@ const STAMP_SETTINGS = ['lastBackupAt', 'backupReminderDismissedAt'];
 const isString = (value) => typeof value === 'string';
 const isCount = (value) => Number.isInteger(value) && value >= 0;
 const isDateKey = (value) => isString(value) && /^\d{4}-\d{2}-\d{2}$/.test(value);
-
-/** "2026-02-30" has the right shape but is not a day. */
-function isRealDateKey(value) {
-  if (!isDateKey(value)) return false;
-  const [y, m, d] = value.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-}
 
 function isTime(value) {
   if (!isString(value)) return false;
@@ -225,6 +218,7 @@ function normalize(data) {
   const settings = normalizeSettings(data.settings);
   const days = normalizeDays(data.days);
   // Data from before this setting existed: tracking started on the earliest recorded day.
-  settings.trackingSince ??= Object.keys(days).sort()[0] ?? null;
+  // Day keys are only checked for shape (so no day is dropped); a start needs a real date.
+  settings.trackingSince ??= Object.keys(days).filter(isRealDateKey).sort()[0] ?? null;
   return { schemaVersion: SCHEMA_VERSION, settings, days };
 }

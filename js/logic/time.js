@@ -47,6 +47,20 @@ function keyToUtc(key) {
   return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
+/**
+ * A date key the app can work with: a real calendar day ("2026-02-30" is not) in a year from
+ * 1900 to 9998. Date.UTC reads years 0–99 as 1900–1999, and screens step up to 400 days around
+ * a day, which has to stay within four-digit years.
+ */
+export function isRealDateKey(key) {
+  const match = typeof key === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(key) : null;
+  if (!match) return false;
+  const [y, m, d] = match.slice(1).map(Number);
+  if (y < 1900 || y > 9998) return false;
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
 function utcToKey(ms) {
   const d = new Date(ms);
   return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;

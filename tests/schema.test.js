@@ -167,3 +167,16 @@ test('planOnly is kept only as true', () => {
   assert.equal(days['2026-11-27'].planOnly, true);
   assert.equal('planOnly' in days['2026-11-28'], false);
 });
+
+test('tracking start ignores day keys that are not real dates; those days are still kept', () => {
+  const data = createInitialData();
+  data.days['0000-00-00'] = { done: {} };
+  data.days['0050-01-01'] = { done: {} };
+  data.days['2026-11-18'] = { done: {} };
+  const result = migrate(data);
+  assert.equal(result.settings.trackingSince, '2026-11-18');
+  assert.ok('0000-00-00' in result.days && '0050-01-01' in result.days);
+
+  data.settings.trackingSince = '0050-01-01'; // Date.UTC would read it as 1950-01-01
+  assert.equal(migrate(data).settings.trackingSince, '2026-11-18');
+});

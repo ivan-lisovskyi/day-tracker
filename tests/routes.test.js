@@ -25,3 +25,13 @@ test('a later day opens its plan', () => {
   assert.deepEqual(parseRoute('#day/2027-03-01', TODAY), { name: 'plan', dayKey: '2027-03-01' });
   assert.deepEqual(parseRoute('#day/2026-11-31', TODAY), { name: 'today' });
 });
+
+test('a typed date whose year the screens cannot step around opens "Сегодня"', () => {
+  // Date.UTC reads year 50 as 1950, and a week after 9999-12-31 has a five-digit year.
+  assert.deepEqual(parseRoute('#day/0050-01-01', TODAY), { name: 'today' });
+  assert.deepEqual(parseRoute('#day/0000-01-01', TODAY), { name: 'today' });
+  assert.deepEqual(parseRoute('#day/1899-12-31', TODAY), { name: 'today' });
+  assert.deepEqual(parseRoute('#day/9999-12-31', TODAY), { name: 'today' });
+  assert.deepEqual(parseRoute('#day/1900-01-01', TODAY), { name: 'day', dayKey: '1900-01-01' });
+  assert.deepEqual(parseRoute('#day/9998-12-31', TODAY), { name: 'plan', dayKey: '9998-12-31' });
+});
