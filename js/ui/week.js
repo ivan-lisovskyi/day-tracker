@@ -10,7 +10,7 @@ import { buildWeekStats } from '../logic/weekStats.js';
 import { hasPlan } from '../logic/ownTasks.js';
 import { forgivenNote, formatDayShort, formatWeekRange, weekToText } from '../logic/exportText.js';
 import {
-  applyProposal, buildPlanContext, describeProposal, revertAll, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, replaceReviewWarning, revertAll, sanitizeProposals,
 } from '../logic/aiPlan.js';
 import { requestPlan } from '../aiClient.js';
 import { isAiConfigured, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
@@ -166,6 +166,8 @@ function exportCard(stats, state, onCopy) {
 // ---------- AI review ----------
 
 async function askAi(stats) {
+  const warning = replaceReviewWarning(loadPlanSession(), stats.week.start);
+  if (warning && !window.confirm(warning)) return;
   aiState = { status: 'loading' };
   redrawWeek?.();
   try {

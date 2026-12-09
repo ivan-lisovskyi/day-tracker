@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, revertAll, revertProposal, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, replaceReviewWarning, revertAll, revertProposal,
+  sanitizeProposals,
 } from '../js/logic/aiPlan.js';
 import { createDefaultSettings } from '../js/state/defaults.js';
 
@@ -217,4 +218,20 @@ test('undo still refuses a clash that is new since the change was accepted', () 
   settings.blocks.push({ ...settings.blocks.find((b) => b.id === 'breakfast'), id: 'reading', title: 'Чтение', ...old });
   assert.equal(revertProposal(settings, breakfast), false);
   assert.equal(settings.blocks.find((b) => b.id === 'breakfast').start, '10:00');
+});
+
+test('a new review asks first when it would replace another week\'s review that still matters', () => {
+  const saved = (...statuses) => ({ weekStart: '2026-11-23', review: 'Текст', proposals: statuses.map((status) => ({ status })) });
+
+  assert.equal(replaceReviewWarning(null, '2026-11-30'), null); // nothing saved
+  assert.equal(replaceReviewWarning(saved('accepted'), '2026-11-23'), null); // same week: its card is shown instead
+  assert.equal(replaceReviewWarning(saved('rejected', 'kept'), '2026-11-30'), null); // all decided, no undo left
+
+  const withUndo = replaceReviewWarning(saved('accepted', 'pending'), '2026-11-30');
+  assert.match(withUndo, /23\.11/);
+  assert.match(withUndo, /Вернуть как было/);
+
+  const undecided = replaceReviewWarning(saved('pending'), '2026-11-30');
+  assert.match(undecided, /23\.11/);
+  assert.doesNotMatch(undecided, /Вернуть как было/);
 });

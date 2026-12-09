@@ -222,6 +222,26 @@ export function revertAll(settings, undos) {
   return { reverted, kept: left };
 }
 
+/**
+ * Only one review is kept. Asking for one on another week replaces it: returns the question to ask
+ * first, or null when nothing that matters would go (nothing saved, the same week, or every
+ * proposal there already decided and nothing left to undo).
+ */
+export function replaceReviewWarning(saved, weekStart) {
+  if (!saved || saved.weekStart === weekStart) return null;
+  const accepted = saved.proposals.some((proposal) => proposal.status === 'accepted');
+  const pending = saved.proposals.some((proposal) => proposal.status === 'pending');
+  if (!accepted && !pending) return null;
+  const [, month, day] = saved.weekStart.split('-');
+  return [
+    `Новый разбор заменит разбор недели с ${day}.${month}.`,
+    accepted
+      ? 'Принятые там изменения останутся в плане, но вернуть их кнопкой «Вернуть как было» будет уже нельзя.'
+      : 'Нерешённые предложения оттуда пропадут.',
+    'Продолжить?',
+  ].join(' ');
+}
+
 // ---------- internals ----------
 
 /** "9:5" is not a time; "09:05" and "9:05" are. Returns "HH:MM" or null. */
