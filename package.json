@@ -1,6 +1,6 @@
 {
   "name": "day-tracker",
-  "version": "0.15.3",
+  "version": "0.15.4",
   "private": true,
   "description": "Offline-first PWA for a daily routine and habits, built for iPhone home screen.",
   "type": "module",
