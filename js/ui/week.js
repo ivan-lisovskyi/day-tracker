@@ -47,6 +47,7 @@ export function render(root) {
   let chosenWeek = returnWeek === thisWeekMonday() ? null : returnWeek;
   returnWeek = null;
   let exportState = null; // null | { week, status: 'copied' } | { week, status: 'manual', text }
+  let weekOnScreen = null; // Monday of the week drawn last
   let aiCardWeek = null; // the week whose AI card is on screen (none on a week that has not begun)
 
   const draw = () => {
@@ -54,6 +55,7 @@ export function render(root) {
     const todayKey = dayKeyFor(new Date(), data.settings.dayBoundary);
     const thisMonday = weekStart(todayKey);
     const monday = chosenWeek ?? thisMonday;
+    weekOnScreen = monday;
     const stats = buildWeekStats(data, monday, todayKey);
     const nav = navCard(stats, daysBetween(thisMonday, monday) / 7, (delta) => {
       const target = addDays(monday, delta * 7);
@@ -78,9 +80,12 @@ export function render(root) {
       days,
       habitsCard(stats),
       // What was copied belongs to its week: "this week" may have moved on since. Copied from a screen
-      // left open into a new week, the screen stays on the week that was copied, to show the result.
+      // left open into a new week, the screen stays on the week that was copied, to show the result,
+      // unless the user moved to another week while the copy was going on.
       exportCard(stats, exportState?.week === monday ? exportState : null, async () => {
-        exportState = { ...(await copyWeek(stats)), week: monday };
+        const result = await copyWeek(stats);
+        if (weekOnScreen !== monday) return;
+        exportState = { ...result, week: monday };
         chosenWeek = monday === thisWeekMonday() ? chosenWeek : monday;
         redraw();
       }),

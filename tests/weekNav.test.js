@@ -82,3 +82,49 @@ test('an export pressed on a screen left open into a new week is shown on the we
   assert.ok(page.find(root, (node) => node.tag === 'textarea'), 'the text to copy by hand is shown');
   leave();
 });
+
+/** A clipboard that stays busy (iOS can hold it behind a prompt) until the test lets the copy finish. */
+function busyClipboard(t) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let finish;
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { clipboard: { writeText: () => new Promise((resolve) => { finish = resolve; }) } },
+    configurable: true,
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'navigator', original);
+    else delete globalThis.navigator;
+  });
+  return () => finish();
+}
+
+test('a week chosen while the export is still copying stays on screen', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: at(sunday, 60) }); // the clipboard's own time limit never runs out here
+  const finishCopy = busyClipboard(t);
+  const week = await freshWeek();
+  const root = page.screen();
+  const leave = week.render(root);
+  page.press(root, '‹');
+  const copying = page.press(root, 'Экспорт недели');
+  page.press(root, '‹');
+  finishCopy();
+  await copying;
+  assert.match(page.weekLabel(root), range(time.addDays(lastMonday, -7)));
+  leave();
+});
+
+test('on a screen left open into a new week, › while the export is copying stays on the new week', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: at(sunday, 60) });
+  const finishCopy = busyClipboard(t);
+  const week = await freshWeek();
+  const root = page.screen();
+  const leave = week.render(root);
+  t.mock.timers.setTime(at(nextMonday, 60)); // nothing drawn since
+  const copying = page.press(root, 'Экспорт недели');
+  page.press(root, '›');
+  assert.match(page.weekLabel(root), range(nextMonday));
+  finishCopy();
+  await copying;
+  assert.match(page.weekLabel(root), range(nextMonday));
+  leave();
+});
