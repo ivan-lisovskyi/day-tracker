@@ -102,11 +102,12 @@ export function listUnreadableCopies() {
 /** Forgets one copy (after the user saved it to a file). Dropping the in-memory one lets saving resume. */
 export function removeUnreadableCopy(copy) {
   if (copy.key === null) {
+    const held = unsavedCopy;
     unsavedCopy = null;
     if (!data) return;
     // Another tab may have saved over the unreadable data meanwhile (this tab did not take that in
     // while it held the copy): then read what is stored now instead of writing a fresh start over it.
-    if (getStoredText() === copy.text) writeStorage();
+    if (getStoredText() === held) writeStorage();
     else reloadFromStorage();
     return;
   }

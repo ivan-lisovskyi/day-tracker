@@ -194,6 +194,22 @@ test('undo refuses a damaged undo record and leaves the plan as it is', () => {
   }
 });
 
+test('undo takes back every kind of change after the review was stored and read back', () => {
+  for (const change of [
+    proposal({ target: 'wakeTarget', value: '08:30' }),
+    proposal({ target: 'weeklyApplicationsGoal', value: '2' }),
+    proposal({ target: 'workoutsPerWeek', value: '4' }),
+    proposal({ target: 'block', blockId: 'jobs', start: '12:00', end: '12:30' }),
+  ]) {
+    const settings = { ...createDefaultSettings(), workoutMode: 'weekly' }; // the count of workouts is asked only then
+    const before = structuredClone(settings);
+    const undo = JSON.parse(JSON.stringify(applyProposal(settings, change))); // as kept in localStorage
+    assert.notDeepEqual(settings, before, change.target);
+    assert.equal(revertProposal(settings, undo), true, change.target);
+    assert.deepEqual(settings, before, change.target);
+  }
+});
+
 test('undo of several changes works in whatever order they depend on each other', () => {
   const settings = createDefaultSettings();
   const before = structuredClone(settings);
