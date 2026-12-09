@@ -67,6 +67,8 @@ export async function requestPlan({ stats, plan }, { fetch: fetchImpl = fetch, c
   }
 }
 
+const NO_ANSWER = 'Сервер ИИ не ответил за минуту. Попробуй ещё раз.';
+
 async function sendPlan(fetchImpl, endpoint, accessCode, payload, timeout) {
   let response;
   try {
@@ -78,7 +80,7 @@ async function sendPlan(fetchImpl, endpoint, accessCode, payload, timeout) {
     });
   } catch (error) {
     throw new Error(timeout.fired() || error?.name === 'TimeoutError'
-      ? 'Сервер ИИ не ответил за минуту. Попробуй ещё раз.'
+      ? NO_ANSWER
       : 'Нет связи с сервером ИИ. Проверь интернет и адрес сервера в настройках.');
   }
 
@@ -86,7 +88,8 @@ async function sendPlan(fetchImpl, endpoint, accessCode, payload, timeout) {
   try {
     body = await response.json();
   } catch {
-    // Not JSON: handled below as an unexpected reply.
+    // The minute ran out while the reply was still arriving; otherwise not JSON (handled below).
+    if (timeout.fired()) throw new Error(NO_ANSWER);
   }
 
   if (!response.ok) {

@@ -58,6 +58,24 @@ test('works on browsers without AbortSignal.timeout (iOS before 16), and still g
   }
 });
 
+test('a minute running out while the reply is still arriving is reported as no answer', async () => {
+  // The headers came, the body never ends: the abort breaks the body, not the request.
+  const slowBody = (_url, options) => Promise.resolve(new Response(new ReadableStream({
+    start(controller) {
+      options.signal.addEventListener('abort', () => controller.error(new DOMException('aborted', 'AbortError')));
+    },
+  }), { status: 200 }));
+  await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: slowBody, config, timeoutMs: 20 }), /не ответил/);
+
+  const original = AbortSignal.timeout;
+  AbortSignal.timeout = undefined; // iOS before 16
+  try {
+    await assert.rejects(requestPlan({ stats: {}, plan: {} }, { fetch: slowBody, config, timeoutMs: 20 }), /не ответил/);
+  } finally {
+    AbortSignal.timeout = original;
+  }
+});
+
 test('an access code with non-Latin letters gets its own message, not "no connection"', async () => {
   // `new Request` checks headers like a browser does: a header value must be Latin-1 text.
   const fetch = async (url, options) => {

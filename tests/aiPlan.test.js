@@ -260,29 +260,56 @@ test('the question names everything that would go, and only what is shown', () =
 test('if the saved review changed while Claude was answering, the user is asked again', () => {
   const settings = createDefaultSettings();
   const shown = proposal({ target: 'wakeTarget', value: '08:30' });
-  const pending = { weekStart: '2026-11-23', review: 'Текст', proposals: [{ status: 'pending' }] };
-  const accepted = { ...pending, proposals: [{ status: 'accepted' }] };
-  const agree = (saved, weekStart, s = null) => reviewAgreement(saved, weekStart, s);
+  const pending = { weekStart: '2026-11-23', review: 'Текст', proposals: [{ ...shown, status: 'pending' }] };
+  const accepted = { ...pending, proposals: [{ ...shown, status: 'accepted' }] };
+  const agree = (saved, weekStart, s = settings) => reviewAgreement(saved, weekStart, s);
 
   // Unchanged: the first answer stands (and with nothing saved there was nothing to answer).
-  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), pending, '2026-11-30'), null);
-  assert.equal(reviewChangedWarning(agree(null, '2026-11-30'), null, '2026-11-30'), null);
+  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), pending, settings), null);
+  assert.equal(reviewChangedWarning(agree(null, '2026-11-30'), null, settings), null);
   // Accepted something in the meantime: ask again, now about the undo.
-  assert.match(reviewChangedWarning(agree(pending, '2026-11-30'), accepted, '2026-11-30'), /Вернуть как было/);
+  assert.match(reviewChangedWarning(agree(pending, '2026-11-30'), accepted, settings), /Вернуть как было/);
   // A review saved in the meantime by another request (another tab), even for this same week: ask too.
-  assert.match(reviewChangedWarning(agree(null, '2026-11-30'), accepted, '2026-11-30'), /Вернуть как было/);
-  assert.match(reviewChangedWarning(agree(null, '2026-11-23'), accepted, '2026-11-23'), /Вернуть как было/);
+  assert.match(reviewChangedWarning(agree(null, '2026-11-30'), accepted, settings), /Вернуть как было/);
+  assert.match(reviewChangedWarning(agree(null, '2026-11-23'), accepted, settings), /Вернуть как было/);
   // Changed, but nothing left to lose (closed, or every proposal rejected): no question.
-  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), null, '2026-11-30'), null);
-  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), { ...pending, proposals: [{ status: 'rejected' }] }, '2026-11-30'), null);
+  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), null, settings), null);
+  assert.equal(reviewChangedWarning(agree(pending, '2026-11-30'), { ...pending, proposals: [{ ...shown, status: 'rejected' }] }, settings), null);
 
   // A proposal hidden when the user said yes (no change: the wake target already was 08:30) shows up
   // after the target is changed back by hand while Claude answers: the review text is the same, ask.
-  const saved = { weekStart: '2026-11-23', review: 'Текст', proposals: [{ ...shown, status: 'pending' }] };
   const before = { ...settings, wakeTarget: '08:30' };
-  const agreed = agree(saved, '2026-11-30', before);
+  const agreed = agree(pending, '2026-11-30', before);
   assert.equal(agreed.warning, null);
-  assert.match(reviewChangedWarning(agreed, saved, '2026-11-30', settings), /Нерешённые/);
+  assert.match(reviewChangedWarning(agreed, pending, settings), /Нерешённые/);
+});
+
+test('the second question compares what is at stake, not the wording', () => {
+  const settings = createDefaultSettings(); // wake 09:00, bed 01:00
+  const wake = proposal({ target: 'wakeTarget', value: '08:30' });
+  const bed = proposal({ target: 'bedTarget', value: '00:30' });
+  const saved = { weekStart: '2026-11-23', review: 'Текст', proposals: [{ ...wake, status: 'pending' }, { ...bed, status: 'pending' }] };
+
+  // At "yes" the wake proposal was shown and the bed one hidden (bed already was 00:30). While
+  // Claude answers, bed is set back to 01:00: the bed proposal shows up too. The wording of the
+  // question is the same ("undecided ones will go"), but more is at stake now: ask.
+  const agreedHiddenBed = reviewAgreement(saved, '2026-11-30', { ...settings, bedTarget: '00:30' });
+  assert.match(agreedHiddenBed.warning, /Нерешённые/);
+  assert.match(reviewChangedWarning(agreedHiddenBed, saved, settings), /Нерешённые/);
+
+  // Less at stake than agreed (one of two rejected, or one hidden by a settings change): no question.
+  const agreedBoth = reviewAgreement(saved, '2026-11-30', settings);
+  const oneRejected = { ...saved, proposals: [{ ...wake, status: 'rejected' }, { ...bed, status: 'pending' }] };
+  assert.equal(reviewChangedWarning(agreedBoth, oneRejected, settings), null);
+  assert.equal(reviewChangedWarning(agreedBoth, saved, { ...settings, wakeTarget: '08:30' }), null);
+
+  // Accepted, then «Вернуть как было» while waiting: back to what was agreed, no question.
+  const undone = { ...saved, proposals: saved.proposals.map((item) => ({ ...item })) };
+  assert.equal(reviewChangedWarning(agreedBoth, undone, settings), null);
+
+  // The same proposals in another review (another tab saved a new one): that is new, ask.
+  const other = { ...saved, review: 'Другой текст' };
+  assert.match(reviewChangedWarning(agreedBoth, other, settings), /Нерешённые/);
 });
 
 test('a proposal with an unknown status is shown with buttons, so it counts as undecided', () => {

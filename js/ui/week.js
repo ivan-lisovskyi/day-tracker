@@ -28,7 +28,8 @@ export function forgetReturnWeek() {
 }
 
 // "Подстроить план с ИИ": the request state outlives a tab switch (the answer takes a few seconds).
-let aiState = { status: 'idle' }; // { status: 'idle' | 'loading' } | { status: 'error', message }
+// An error names the weeks it is about (`weeks`): it shows only on those weeks' cards.
+let aiState = { status: 'idle' }; // { status: 'idle' | 'loading' } | { status: 'error', message, weeks }
 let redrawWeek = null; // redraw of the Week screen that is on screen now, if any
 
 export function render(root) {
@@ -169,7 +170,7 @@ async function askAi(stats) {
   if (aiState.status === 'loading') return; // one request at a time
   const problem = configProblem(); // a wrong address or code: say so before asking anything
   if (problem) {
-    aiState = { status: 'error', message: problem };
+    aiState = { status: 'error', message: problem, weeks: [stats.week.start] };
     redrawWeek?.();
     return;
   }
@@ -182,9 +183,14 @@ async function askAi(stats) {
   try {
     const reply = await requestPlan({ stats, plan: buildPlanContext(settings()) });
     // The saved review may have changed while Claude was answering: ask again before replacing it.
-    const again = reviewChangedWarning(agreed, loadPlanSession(), stats.week.start, settings());
+    const current = loadPlanSession();
+    const again = reviewChangedWarning(agreed, current, settings());
     if (again && !window.confirm(again)) {
-      aiState = { status: 'error', message: 'Новый разбор не сохранён: прежний остался как был.' };
+      aiState = {
+        status: 'error',
+        message: 'Новый разбор не сохранён: прежний остался как был.',
+        weeks: [stats.week.start, current?.weekStart], // said here and on the review that stayed
+      };
       redrawWeek?.();
       return;
     }
@@ -196,7 +202,7 @@ async function askAi(stats) {
     });
     aiState = { status: 'idle' };
   } catch (error) {
-    aiState = { status: 'error', message: error.message };
+    aiState = { status: 'error', message: error.message, weeks: [stats.week.start] };
   }
   redrawWeek?.();
 }
@@ -206,6 +212,7 @@ function updateSession(redraw, change) {
   const session = loadPlanSession();
   if (!session || change(session) === false) return;
   savePlanSession(session);
+  if (aiState.status === 'error') aiState = { status: 'idle' }; // the user has moved on from it
   redraw();
 }
 
@@ -265,12 +272,18 @@ function aiCard(stats, settings, redraw) {
 
   return h('section', { class: 'card' },
     h('h2', { class: 'card__title' }, 'Разбор недели с ИИ'),
-    aiState.status === 'error' && h('p', { class: 'hint hint--warning hint--top', role: 'alert' }, aiState.message),
+    aiError(stats.week.start),
     h('button', {
       class: 'btn btn--block', disabled: loading || !configured || empty, onclick: () => askAi(stats),
     }, loading ? 'Claude разбирает неделю…' : 'Подстроить план с ИИ'),
     h('p', { class: 'muted hint' }, hint),
   );
+}
+
+/** How the last request ended, if that is about this week. */
+function aiError(weekStart) {
+  if (aiState.status !== 'error' || !aiState.weeks.includes(weekStart)) return null;
+  return h('p', { class: 'hint hint--warning hint--top', role: 'alert' }, aiState.message);
 }
 
 function aiReviewCard(session, settings, redraw) {
@@ -293,7 +306,7 @@ function aiReviewCard(session, settings, redraw) {
     h('h2', { class: 'card__title' }, 'Разбор недели с ИИ'),
     // A request made on another week can end while this review is on screen (for example
     // "Новый разбор не сохранён…" after a "no"): say how it ended here too.
-    aiState.status === 'error' && h('p', { class: 'hint hint--warning hint--top', role: 'alert' }, aiState.message),
+    aiError(session.weekStart),
     h('p', { class: 'ai-review__text' }, session.review),
     session.proposals.length === 0 && h('p', { class: 'muted hint' }, 'Менять план Claude не предложил.'),
     h('ul', { class: 'proposals' }, rows),
