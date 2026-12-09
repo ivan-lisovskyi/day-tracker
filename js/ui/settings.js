@@ -281,7 +281,9 @@ function backupCard(s, persistent, setNotice) {
 
 // ---------- AI helper ----------
 
-let endpointError = false; // the last typed server address was not a usable URL
+// The last typed server address when it was not a usable URL: shown again (not the saved one), so
+// the redraw does not wipe what was typed and it can be fixed. Null once a usable address is saved.
+let endpointDraft = null;
 
 /** Server address and access code. Kept outside the main data, so they never end up in a backup file. */
 function aiSettingsCard(refresh) {
@@ -295,17 +297,18 @@ function aiSettingsCard(refresh) {
     h('label', { class: 'field' },
       h('span', {}, 'Адрес сервера'),
       h('input', {
-        ...plainText, type: 'url', inputmode: 'url', class: 'input', value: config.endpoint,
+        ...plainText, type: 'url', inputmode: 'url', class: 'input', value: endpointDraft ?? config.endpoint,
         placeholder: 'https://day-tracker-ai.….workers.dev',
         onchange: (e) => {
           const text = e.target.value.trim();
           const endpoint = text ? normalizeEndpoint(text) : '';
-          endpointError = endpoint === null;
-          if (!endpointError) setAiConfig({ endpoint });
+          endpointDraft = endpoint === null ? text : null;
+          if (endpoint !== null) setAiConfig({ endpoint });
           refresh();
         },
       }),
-      endpointError && h('small', { class: 'field__hint hint--warning' }, 'Адрес должен начинаться с https://'),
+      endpointDraft !== null && h('small', { class: 'field__hint hint--warning' },
+        'Адрес должен начинаться с https:// — пока он не исправлен, используется прежний.'),
     ),
     h('label', { class: 'field' },
       h('span', {}, 'Код доступа'),
