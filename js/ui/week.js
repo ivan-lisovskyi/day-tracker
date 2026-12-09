@@ -19,12 +19,12 @@ export const title = 'Неделя';
 
 const WEEKDAY_LETTERS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
-// The week that was on screen when a day was opened from it: "‹ Неделя" comes back to it.
-let returnOffset = 0;
+// The week that was on screen when a day was opened from it (its Monday): "‹ Неделя" comes back to it.
+let returnWeek = null;
 
 /** Leaving the day for another tab: the "Неделя" tab opens on this week again. */
 export function forgetReturnWeek() {
-  returnOffset = 0;
+  returnWeek = null;
 }
 
 // "Подстроить план с ИИ": the request state outlives a tab switch (the answer takes a few seconds).
@@ -42,23 +42,27 @@ function dropErrorShownOn(weekStart) {
 }
 
 export function render(root) {
-  let weekOffset = returnOffset; // 0 = this week, -1 = last week…
-  returnOffset = 0;
-  let exportState = null; // null | { status: 'copied' } | { status: 'manual', text }
+  // The week on screen, by its Monday. null is "this week", which moves on when a new week begins
+  // (the app can stay open on this tab overnight); a week chosen with the arrows stays.
+  let chosenWeek = returnWeek === thisWeekMonday() ? null : returnWeek;
+  returnWeek = null;
+  let exportState = null; // null | { week, status: 'copied' } | { week, status: 'manual', text }
   let aiCardWeek = null; // the week whose AI card is on screen (none on a week that has not begun)
 
   const draw = () => {
     const data = store.getData();
     const todayKey = dayKeyFor(new Date(), data.settings.dayBoundary);
-    const monday = addDays(weekStart(todayKey), weekOffset * 7);
+    const thisMonday = weekStart(todayKey);
+    const monday = chosenWeek ?? thisMonday;
     const stats = buildWeekStats(data, monday, todayKey);
-    const nav = navCard(stats, weekOffset, (delta) => {
-      weekOffset = weeksFromNow(addDays(stats.week.start, delta * 7));
+    const nav = navCard(stats, daysBetween(thisMonday, monday) / 7, (delta) => {
+      const target = addDays(monday, delta * 7);
+      chosenWeek = target === thisWeekMonday() ? null : target;
       exportState = null;
       dropErrorShownOn(aiCardWeek);
       redraw();
     });
-    const days = daysCard(stats, data.days, () => { returnOffset = weeksFromNow(stats.week.start); });
+    const days = daysCard(stats, data.days, () => { returnWeek = monday; });
 
     // A week that has not begun: nothing to sum up yet, only its days to plan.
     aiCardWeek = null;
@@ -73,7 +77,11 @@ export function render(root) {
       summaryCard(stats),
       days,
       habitsCard(stats),
-      exportCard(stats, exportState, async () => { exportState = await copyWeek(stats); redraw(); }),
+      // What was copied belongs to its week: "this week" may have moved on since.
+      exportCard(stats, exportState?.week === monday ? exportState : null, async () => {
+        exportState = { ...(await copyWeek(stats)), week: monday };
+        redraw();
+      }),
       aiCard(stats, data.settings, redraw),
     );
   };
@@ -99,17 +107,14 @@ export function render(root) {
 
 // ---------- navigation ----------
 
-/**
- * How many weeks `monday` is from this week, as of now. The arrows and «‹ Неделя» go from the week on
- * screen: the day may have changed since it was drawn (the app left open overnight).
- */
-function weeksFromNow(monday) {
-  const thisMonday = weekStart(dayKeyFor(new Date(), store.getData().settings.dayBoundary));
-  return daysBetween(thisMonday, monday) / 7;
+/** Monday of this week as of now: the day may have changed since the screen was drawn (the app left open overnight). */
+function thisWeekMonday() {
+  return weekStart(dayKeyFor(new Date(), store.getData().settings.dayBoundary));
 }
 
 const WEEK_NAMES = { '-1': 'прошлая неделя', 0: 'эта неделя', 1: 'следующая неделя' };
 
+/** `weekOffset`: 0 = this week, -1 = last week… */
 function navCard(stats, weekOffset, move) {
   return h('section', { class: 'card week-nav' },
     h('button', { class: 'btn week-nav__btn', 'aria-label': 'Предыдущая неделя', onclick: () => move(-1) }, '‹'),
