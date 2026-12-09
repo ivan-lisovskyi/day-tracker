@@ -1626,6 +1626,14 @@ a.week-strip__day:active {
   color: var(--text);
 }
 
+/* iOS Safari sizes a native time field by its own content and ignores
+   width/min-width, so in the narrow 108px column it slid under its neighbour. */
+.own-row .input--time,
+.own-add .input--time {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .own-row__remove,
 .own-add__btn {
   min-width: 44px;
