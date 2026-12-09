@@ -78,7 +78,7 @@ export function sanitizeProposals(raw) {
     };
     const key = proposal.target === 'block' ? `block:${proposal.blockId}` : proposal.target;
     if (!key || seen.has(key)) continue;
-    if (!(proposal.target === 'block' || proposal.target in TIME_TARGETS || proposal.target in COUNT_TARGETS)) continue;
+    if (!(proposal.target === 'block' || Object.hasOwn(TIME_TARGETS, proposal.target) || Object.hasOwn(COUNT_TARGETS, proposal.target))) continue;
     seen.add(key);
     result.push(proposal);
     if (result.length === MAX_PROPOSALS) break;
@@ -95,14 +95,14 @@ export function describeProposal(proposal, settings) {
   const { target } = proposal;
   const boundary = settings.dayBoundary;
 
-  if (target in TIME_TARGETS) {
+  if (Object.hasOwn(TIME_TARGETS, target)) {
     const next = normalizeTime(proposal.value);
     if (!next || next === settings[target]) return null;
     if (!isDayOrderValid({ ...settings, [target]: next }, target)) return null;
     return { title: TIME_TARGETS[target], from: settings[target], to: next, next };
   }
 
-  if (target in COUNT_TARGETS) {
+  if (Object.hasOwn(COUNT_TARGETS, target)) {
     if (target === 'workoutsPerWeek' && settings.workoutMode !== 'weekly') return null;
     const { title, min, max } = COUNT_TARGETS[target];
     if (!/^\d{1,3}$/.test(proposal.value ?? '')) return null;
@@ -173,7 +173,7 @@ export function applyProposal(settings, proposal) {
  * kept are only checked for fit.
  */
 export function revertProposal(settings, undo) {
-  const known = 'applied' in undo;
+  const known = Object.hasOwn(undo, 'applied');
   if (undo.target === 'block') {
     const block = settings.blocks.find((item) => item.id === undo.blockId);
     if (!block) return false;

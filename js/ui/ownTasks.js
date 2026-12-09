@@ -25,6 +25,7 @@ export function ownTasksCard({ dayKey, day, settings, edit, redraw }, { planning
   const timed = timedOwnTasks(day, settings.dayBoundary);
   const untimed = untimedOwnTasks(day);
   const count = timed.length + untimed.length;
+  if (count === 0) editing.delete(dayKey); // nothing left to edit: the next task added shows normally
   const editMode = planning || editing.has(dayKey);
   const toggle = () => {
     if (editing.has(dayKey)) editing.delete(dayKey);

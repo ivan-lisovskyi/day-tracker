@@ -180,3 +180,11 @@ test('undo of several changes works in whatever order they depend on each other'
   assert.equal(reverted.length, 2);
   assert.deepEqual(settings, before);
 });
+
+test('a target named like a built-in object key is not a setting', () => {
+  const settings = createDefaultSettings();
+  for (const target of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.deepEqual(sanitizeProposals([{ target, value: '07:00', reason: 'x' }]), [], target);
+    assert.equal(describeProposal({ target, value: '07:00' }, settings), null, target); // and no throw
+  }
+});

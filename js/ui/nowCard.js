@@ -29,7 +29,7 @@ export function nowBar({ day, schedule, nowMinutes, edit }) {
 
   const showBlock = () => {
     const target = current ?? next;
-    document.querySelector(`[data-block-id="${target.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.querySelector(`[data-block-id="${CSS.escape(target.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   return h('section', { class: `now-bar${current ? ' now-bar--active' : ''}`, 'aria-label': 'Сейчас' },

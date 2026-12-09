@@ -47,7 +47,9 @@ export function checkinSummary({ day, dayKey, redraw }) {
       onclick: () => {
         drafts.set(dayKey, { ...day.checkin, editing: true }); // the saved values stay until "Готово"
         redraw();
-        window.scrollTo(0, 0); // the card opens at the top of the screen
+        // The redraw runs on the next tick; then show the card wherever it is (on an earlier day
+        // it sits below other cards, so scrolling to the top would hide it).
+        setTimeout(() => document.querySelector('.checkin')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
       },
     }, 'изменить'),
   );
