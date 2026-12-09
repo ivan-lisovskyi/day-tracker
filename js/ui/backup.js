@@ -22,6 +22,17 @@ export async function saveBackup() {
   return true;
 }
 
+/**
+ * Saves the stored data exactly as it is, for when this version cannot read it (saved by a newer
+ * version). A newer version restores it like any backup. False if there is nothing or it was cancelled.
+ */
+export async function saveStoredData() {
+  const text = store.getStoredText();
+  if (!text) return false;
+  const file = new File([text], backupFileName(localDateKey(new Date())), { type: 'application/json' });
+  return saveFile(file);
+}
+
 /** Saves stored data that could not be read (store.listUnreadableCopies) as a file. */
 export function saveUnreadableCopy(copy) {
   const day = localDateKey(new Date(copy.savedAt));

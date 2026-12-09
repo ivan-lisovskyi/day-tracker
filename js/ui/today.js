@@ -213,33 +213,49 @@ function saveErrorBanner() {
     h('p', {}, 'Не получается сохранить данные. Сделай экспорт бэкапа в настройках.'));
 }
 
-let unreadableSaved = false; // the copy went to a file on this launch: offer to remove it
+let savedCopyKey; // which copy went to a file on this launch: offer to remove that one
 
-/** Stored data that could not be read: the app started fresh, the copy can be saved as a file. */
+/**
+ * Stored data that could not be read: the app started fresh, the copy can be saved as a file.
+ * One copy at a time, newest first; once it is removed the next one (if any) is offered.
+ */
 function unreadableBanner(redraw) {
-  const [copy] = store.listUnreadableCopies();
+  const copies = store.listUnreadableCopies();
+  const [copy] = copies;
   if (!copy) return null;
+  const id = copy.key ?? 'memory';
+  const saved = savedCopyKey === id;
   const save = async () => {
     if (await saveUnreadableCopy(copy)) {
-      unreadableSaved = true;
+      savedCopyKey = id;
       redraw();
     }
   };
   const remove = () => {
-    if (!window.confirm('Удалить нечитаемую копию из телефона? Сохранённый файл останется.')) return;
-    store.removeUnreadableCopies();
-    unreadableSaved = false;
+    if (!window.confirm('Удалить эту нечитаемую копию из телефона? Сохранённый файл останется.')) return;
+    store.removeUnreadableCopy(copy);
+    savedCopyKey = undefined;
     redraw();
   };
+  const when = formatCopyDate(copy.savedAt);
+  const more = copies.length > 1 ? ` Отложенных копий: ${copies.length}, это самая новая.` : '';
   return h('div', { class: 'banner banner--danger', role: 'alert' },
-    h('p', {}, unreadableSaved
+    h('p', {}, saved
       ? 'Копия сохранена в файл. Если она больше не нужна в телефоне, её можно удалить.'
-      : 'Сохранённые данные не удалось прочитать, поэтому приложение начало заново. Их копия отложена — сохрани её в файл, чтобы данные можно было вернуть.'),
+      : `${when} сохранённые данные не удалось прочитать, и приложение начало заново. `
+        + `Их копия отложена — сохрани её в файл, чтобы данные можно было вернуть.${more}`),
     h('div', { class: 'banner__actions' },
       h('button', { class: 'btn btn--primary', onclick: save }, 'Сохранить'),
-      unreadableSaved && h('button', { class: 'btn', onclick: remove }, 'Удалить копию'),
+      saved && h('button', { class: 'btn', onclick: remove }, 'Удалить копию'),
     ),
   );
+}
+
+/** "21.11.2026" for when a copy was kept aside. */
+function formatCopyDate(ms) {
+  const date = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}`;
 }
 
 function backupBanner(data, dayKey) {

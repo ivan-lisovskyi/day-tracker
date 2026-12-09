@@ -14,7 +14,10 @@ let data = null;
 let saveError = null;
 /** Unreadable data that could not be kept aside in storage: held here, and nothing is saved over it. */
 let unsavedCopy = null;
-/** Storage refused to be read on launch: what it holds is unknown, so nothing is saved over it. */
+/**
+ * Storage refused to be read on launch, or holds data saved by a newer version: nothing is saved
+ * over it.
+ */
 let readRefused = false;
 const listeners = new Set();
 
@@ -33,7 +36,10 @@ function readStorage() {
     return migrate(JSON.parse(raw));
   } catch (err) {
     if (err instanceof ReferenceError) throw err; // a missing browser feature, not bad data: keep it where it is
-    if (err.code === 'newer-version') throw err; // saved by a newer app: never replace it
+    if (err.code === 'newer-version') {
+      readRefused = true; // saved by a newer app: never replace it, not even by a restore
+      throw err;
+    }
     // Never silently lose data: keep the unreadable copy aside (offered back as a file), then start fresh.
     console.error('Stored data could not be read; a copy was kept aside.', err);
     const fresh = createInitialData();
@@ -74,14 +80,17 @@ export function getSaveError() {
   return saveError;
 }
 
-/** Stored data that could not be read on some launch: [{ text, savedAt }], newest first. */
+/**
+ * Stored data that could not be read on some launch, newest first: [{ text, savedAt, key }].
+ * `key` is null for a copy held only in memory (there was no room to keep it in storage).
+ */
 export function listUnreadableCopies() {
-  const copies = unsavedCopy === null ? [] : [{ text: unsavedCopy, savedAt: Date.now() }];
+  const copies = unsavedCopy === null ? [] : [{ text: unsavedCopy, savedAt: Date.now(), key: null }];
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
       if (key?.startsWith(UNREADABLE_PREFIX)) {
-        copies.push({ text: localStorage.getItem(key), savedAt: Number(key.slice(UNREADABLE_PREFIX.length)) });
+        copies.push({ text: localStorage.getItem(key), savedAt: Number(key.slice(UNREADABLE_PREFIX.length)), key });
       }
     }
   } catch {
@@ -90,21 +99,26 @@ export function listUnreadableCopies() {
   return copies.sort((a, b) => b.savedAt - a.savedAt);
 }
 
-/** Forgets the unreadable copies (after the user saved them to a file) and lets saving resume. */
-export function removeUnreadableCopies() {
+/** Forgets one copy (after the user saved it to a file). Dropping the in-memory one lets saving resume. */
+export function removeUnreadableCopy(copy) {
+  if (copy.key === null) {
+    unsavedCopy = null;
+    if (data) writeStorage();
+    return;
+  }
   try {
-    const keys = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(UNREADABLE_PREFIX)) keys.push(key);
-    }
-    for (const key of keys) localStorage.removeItem(key);
+    localStorage.removeItem(copy.key);
   } catch {
     /* storage blocked */
   }
-  if (unsavedCopy !== null) {
-    unsavedCopy = null;
-    if (data) writeStorage();
+}
+
+/** The stored data exactly as saved (for saving it to a file when this version cannot read it). */
+export function getStoredText() {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
   }
 }
 

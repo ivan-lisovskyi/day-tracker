@@ -41,8 +41,20 @@ test('unreadable data is kept aside and offered back, then the app starts fresh'
   store.updateDay('2026-11-21', (d) => { d.applications = 1; });
   assert.equal(store.listUnreadableCopies().length, 1); // still there after the first save
 
-  store.removeUnreadableCopies();
+  store.removeUnreadableCopy(store.listUnreadableCopies()[0]);
   assert.equal(store.listUnreadableCopies().length, 0);
+});
+
+test('removing the offered copy keeps older copies, which are offered next', async () => {
+  reset('{"broken":');
+  memory.set('day-tracker:unreadable:1000', 'older copy');
+  const store = await loadStore();
+  store.getData(); // the app reads the data before showing the banner
+  const [newest, older] = store.listUnreadableCopies();
+  assert.equal(newest.text, '{"broken":');
+  assert.equal(older.text, 'older copy');
+  store.removeUnreadableCopy(newest);
+  assert.deepEqual(store.listUnreadableCopies().map((c) => c.text), ['older copy']);
 });
 
 test('data from a newer version of the app is never replaced', async () => {
@@ -52,7 +64,9 @@ test('data from a newer version of the app is never replaced', async () => {
 
   assert.throws(() => store.getData(), { code: 'newer-version' });
   assert.throws(() => store.update(() => {}), { code: 'newer-version' });
+  assert.equal(store.replaceAll({ schemaVersion: 1, settings: {}, days: {} }), false); // a restore must not replace it
   assert.equal(memory.get('day-tracker'), newer);
+  assert.equal(store.getStoredText(), newer); // offered as a file as it is
   assert.equal(store.listUnreadableCopies().length, 0);
 });
 
@@ -69,7 +83,7 @@ test('if the unreadable copy cannot be kept aside, the stored data is not overwr
   assert.ok(store.getSaveError());
 
   // Once the copy is saved to a file and dismissed, saving works again.
-  store.removeUnreadableCopies();
+  store.removeUnreadableCopy(store.listUnreadableCopies()[0]);
   store.updateDay('2026-11-21', (d) => { d.applications = 2; });
   assert.equal(JSON.parse(memory.get('day-tracker')).days['2026-11-21'].applications, 2);
   assert.equal(store.getSaveError(), null);
