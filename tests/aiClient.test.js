@@ -53,3 +53,15 @@ test('works on browsers without AbortSignal.timeout (iOS before 16)', async () =
     AbortSignal.timeout = original;
   }
 });
+
+test('an access code with non-Latin letters gets its own message, not "no connection"', async () => {
+  // `new Request` checks headers like a browser does: a header value must be Latin-1 text.
+  const fetch = async (url, options) => {
+    new Request(url, options);
+    return new Response(JSON.stringify({ review: 'Ок', proposals: [] }), { status: 200 });
+  };
+  await assert.rejects(
+    requestPlan({ stats: {}, plan: {} }, { fetch, config: { ...config, accessCode: 'код-доступа-1234567' } }),
+    /Код доступа.*латинск/,
+  );
+});

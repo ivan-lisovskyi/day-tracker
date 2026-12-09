@@ -30,6 +30,11 @@ export async function requestPlan({ stats, plan }, { fetch: fetchImpl = fetch, c
   if (!endpoint || !config.accessCode) {
     throw new Error('Сначала укажи адрес сервера и код доступа в настройках.');
   }
+  // The code goes into a request header, and a browser refuses to send a header with, say,
+  // Cyrillic letters: without this check that refusal would show up as "no connection".
+  if (/[^\x20-\x7E]/.test(config.accessCode)) {
+    throw new Error('Код доступа может содержать только латинские буквы, цифры и знаки. Проверь его в настройках.');
+  }
 
   let response;
   try {
