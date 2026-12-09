@@ -77,9 +77,11 @@ export function render(root) {
       summaryCard(stats),
       days,
       habitsCard(stats),
-      // What was copied belongs to its week: "this week" may have moved on since.
+      // What was copied belongs to its week: "this week" may have moved on since. Copied from a screen
+      // left open into a new week, the screen stays on the week that was copied, to show the result.
       exportCard(stats, exportState?.week === monday ? exportState : null, async () => {
         exportState = { ...(await copyWeek(stats)), week: monday };
+        chosenWeek = monday === thisWeekMonday() ? chosenWeek : monday;
         redraw();
       }),
       aiCard(stats, data.settings, redraw),

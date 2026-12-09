@@ -70,3 +70,15 @@ test('"this week" moves on when a new week begins, without the old week\'s expor
   assert.equal(manualCopy(), null, 'the text to copy was last week\'s');
   leave();
 });
+
+test('an export pressed on a screen left open into a new week is shown on the week it copied', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: at(sunday, 60) });
+  const week = await freshWeek();
+  const root = page.screen();
+  const leave = week.render(root);
+  t.mock.timers.setTime(at(nextMonday, 60)); // nothing drawn since
+  await page.press(root, 'Экспорт недели');
+  assert.match(page.weekLabel(root), range(thisMonday));
+  assert.ok(page.find(root, (node) => node.tag === 'textarea'), 'the text to copy by hand is shown');
+  leave();
+});
