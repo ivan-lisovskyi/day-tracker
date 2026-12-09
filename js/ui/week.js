@@ -340,7 +340,7 @@ function aiReviewCard(session, settings, redraw) {
   const pending = session.proposals.filter((proposal) => proposal.status === 'pending');
   const stale = pending.filter((proposal) => !describeProposal(proposal, settings)).length;
   const accepted = session.proposals.some((proposal) => proposal.status === 'accepted');
-  const kept = session.proposals.some((proposal) => proposal.status === 'kept');
+  const kept = session.proposals.some((proposal) => proposal.status === 'kept' && isShown(proposal.shown));
 
   return h('section', { class: 'card ai-review' },
     h('h2', { class: 'card__title' }, 'Разбор недели с ИИ'),

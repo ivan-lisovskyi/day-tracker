@@ -63,6 +63,8 @@ test('a damaged saved review does not break the Week screen', async () => {
     let leave = () => {};
     assert.doesNotThrow(() => { leave = week.render(root); }, name);
     assert.match(page.aiCard(root), /Текст/, name);
+    // The note about «Осталось» rows comes only with such a row on screen.
+    assert.equal(/Что помечено «Осталось»/.test(page.aiCard(root)), /Осталось(?!»)/.test(page.aiCard(root)), name);
     if (page.hasButton(root, 'Вернуть как было')) assert.doesNotThrow(() => page.press(root, 'Вернуть как было'), name);
     // The proposal after a damaged entry still works: it changes the plan it says it changes.
     if (page.hasButton(root, 'Принять')) {
