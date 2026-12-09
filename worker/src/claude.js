@@ -1,6 +1,6 @@
 /**
  * The one call to the Claude API. The response is constrained to the Plan schema
- * (structured outputs), so it always parses; the app still validates every proposal.
+ * (structured outputs), so a complete reply parses; the app still validates every proposal.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
@@ -30,9 +30,11 @@ const Plan = z.object({
 export async function askClaude({ stats, plan }, env) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
+  // create(), not parse(): parse() throws on a cut-off or refused reply before stop_reason can be
+  // read, and its error quotes the reply. The reply is parsed below, after stop_reason is checked.
   let response;
   try {
-    response = await client.messages.parse({
+    response = await client.messages.create({
       model: MODEL,
       max_tokens: MAX_TOKENS,
       system: SYSTEM_PROMPT,
@@ -46,16 +48,32 @@ export async function askClaude({ stats, plan }, env) {
   if (response.stop_reason === 'refusal') {
     throw new PlanError(502, 'refused', 'Модель отказалась разбирать эту неделю. Попробуй ещё раз позже.');
   }
-  if (response.stop_reason === 'max_tokens' || !response.parsed_output) {
+  if (response.stop_reason === 'max_tokens') {
     throw new PlanError(502, 'incomplete', 'Ответ модели оборвался. Попробуй ещё раз.');
   }
+  const output = readPlan(response);
 
   return {
-    review: response.parsed_output.review,
-    proposals: response.parsed_output.proposals,
+    review: output.review,
+    proposals: output.proposals,
     model: response.model,
     usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
   };
+}
+
+/** The plan from the reply text. Errors never include the text: it may quote the user's notes. */
+function readPlan(response) {
+  const text = response.content.find((block) => block.type === 'text')?.text;
+  let parsed = null;
+  try {
+    parsed = Plan.safeParse(JSON.parse(text ?? ''));
+  } catch {
+    /* not JSON */
+  }
+  if (!parsed?.success) {
+    throw new PlanError(502, 'bad_output', 'Ответ модели не удалось прочитать. Попробуй ещё раз.');
+  }
+  return parsed.data;
 }
 
 /** Most specific first: what the user can act on differs between these cases. */
@@ -76,6 +94,9 @@ function toPlanError(error) {
   if (error instanceof Anthropic.APIError) {
     const status = error.status ? ` ${error.status}` : '';
     return new PlanError(502, 'upstream', `Claude API ответил ошибкой${status}. Попробуй позже.`);
+  }
+  if (error instanceof Anthropic.AnthropicError) {
+    return new PlanError(502, 'upstream', 'Не получилось получить ответ Claude API. Попробуй позже.');
   }
   return error;
 }
