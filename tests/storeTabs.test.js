@@ -123,3 +123,15 @@ test('stored data emptied elsewhere is not taken in: this tab keeps its data and
   store.update((data) => { data.settings.bedTarget = '00:30'; });
   assert.equal(JSON.parse(memory.get('day-tracker')).settings.wakeTarget, '07:00');
 });
+
+test('an entry removed elsewhere before this tab reads it does not replace this tab\'s data', async () => {
+  memory.clear();
+  const store = await loadStore();
+  store.update((data) => { data.settings.wakeTarget = '07:00'; });
+  const text = memory.get('day-tracker');
+  memory.delete('day-tracker'); // another tab saved, then the entry was removed before this tab handled it
+  for (const listener of storageListeners) listener({ key: 'day-tracker', newValue: text, storageArea: localStorage });
+  assert.equal(store.getData().settings.wakeTarget, '07:00');
+  store.update((data) => { data.settings.bedTarget = '00:30'; });
+  assert.equal(JSON.parse(memory.get('day-tracker')).settings.wakeTarget, '07:00');
+});

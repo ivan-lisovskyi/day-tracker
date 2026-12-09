@@ -107,8 +107,10 @@ export function removeUnreadableCopy(copy) {
     if (!data) return;
     // Another tab may have saved over the unreadable data meanwhile (this tab did not take that in
     // while it held the copy): then read what is stored now instead of writing a fresh start over it.
-    if (getStoredText() === held) writeStorage();
-    else reloadFromStorage();
+    // Removed already (a second tap), or nothing to read: keep this tab's data and save it.
+    const stored = getStoredText();
+    if (held !== null && stored && stored !== held) reloadFromStorage();
+    else writeStorage();
     return;
   }
   try {
@@ -133,15 +135,18 @@ export function getStoredText() {
  * throws, and the app shows the "update the app" screen), unreadable data is kept aside as on launch.
  */
 function onOtherTabSaved(event) {
-  // Another entry, or the data removed or emptied elsewhere (never by the app): this tab's copy is then
-  // the only one left, and its next save writes it back.
-  if (event.key !== STORAGE_KEY || !event.newValue) return;
+  if (event.key !== STORAGE_KEY) return;
   if (data === null || unsavedCopy !== null || readRefused) return; // nothing loaded yet, or nothing is saved here
   reloadFromStorage();
 }
 
-/** Reads the stored data again, as on launch, and redraws. Throws for data from a newer version. */
+/**
+ * Reads the stored data again, as on launch, and redraws. Throws for data from a newer version.
+ * Nothing stored (removed or emptied elsewhere, never by the app, or storage cannot be read now):
+ * this tab's data is then the only copy left, so it stays, and its next save writes it back.
+ */
 function reloadFromStorage() {
+  if (!getStoredText()) return;
   data = null;
   const next = getData(); // read even with no screen subscribed: a restore must then know what is stored
   for (const listener of listeners) listener(next);

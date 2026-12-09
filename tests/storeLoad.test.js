@@ -105,3 +105,34 @@ test('if the stored data cannot be read at all, nothing is saved over it', async
     globalThis.localStorage.getItem = realGet;
   }
 });
+
+test('removing the held copy a second time, while saving still fails, keeps the marks made since', async () => {
+  reset('{"schemaVersion":1,"days":');
+  refuse = (key) => key.startsWith('day-tracker:unreadable:');
+  const store = await loadStore();
+  store.updateDay('2026-11-21', (d) => { d.applications = 3; }); // only in memory: nothing is saved yet
+  const [copy] = store.listUnreadableCopies();
+  refuse = () => true; // storage full: the save after removing the copy is refused too
+  store.removeUnreadableCopy(copy);
+  store.removeUnreadableCopy(copy); // the banner was not drawn again, so the user taps once more
+  assert.equal(store.getData().days['2026-11-21']?.applications, 3);
+  refuse = () => false;
+  store.updateDay('2026-11-21', (d) => { d.note = 'дальше'; });
+  assert.equal(JSON.parse(memory.get('day-tracker')).days['2026-11-21'].applications, 3);
+});
+
+test('removing the held copy when storage cannot be read at that moment keeps the marks made since', async () => {
+  reset('{"schemaVersion":1,"days":');
+  refuse = (key) => key.startsWith('day-tracker:unreadable:');
+  const store = await loadStore();
+  store.updateDay('2026-11-21', (d) => { d.applications = 3; });
+  const [copy] = store.listUnreadableCopies();
+  const { getItem } = localStorage;
+  localStorage.getItem = () => { throw Object.assign(new Error('blocked'), { name: 'SecurityError' }); };
+  try {
+    store.removeUnreadableCopy(copy);
+  } finally {
+    localStorage.getItem = getItem;
+  }
+  assert.equal(store.getData().days['2026-11-21']?.applications, 3);
+});
