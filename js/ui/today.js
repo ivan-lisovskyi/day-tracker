@@ -338,7 +338,7 @@ function planCard({ dayKey, day, mode, edit }) {
 function minimumCard({ settings, days, dayKey, day, mode, edit, past, redraw }) {
   const status = minimumStatus(day, dayKey, settings);
   const doneCount = [status.wake, status.cbr, status.work].filter(Boolean).length;
-  const streak = minimumStreak(dayKey, days, settings);
+  const streak = minimumStreak(dayKey, days, settings, { finished: past }); // a past day is over: its miss counts
   const deadline = addMinutes(settings.wakeTarget, settings.wakeToleranceMin);
   const applications = day.applications ?? 0;
 

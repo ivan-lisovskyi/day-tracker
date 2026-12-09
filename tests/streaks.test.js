@@ -109,3 +109,27 @@ test('a past day only planned ahead (here as a minimum day) is a miss, like a da
   delete notOpened['2026-11-20'];
   assert.deepEqual(minimumStreak('2026-11-21', days, settings), minimumStreak('2026-11-21', notOpened, settings));
 });
+
+test('looking back at a finished day counts that day\'s own miss, as the next day does', () => {
+  const days = {
+    '2026-11-16': met('2026-11-16'),
+    '2026-11-17': met('2026-11-17'),
+    // 2026-11-18: app not opened
+    '2026-11-19': { mode: 'normal' }, // opened, minimum not met
+  };
+  // While 11-19 was today, it was still in progress and did not count yet.
+  assert.deepEqual(minimumStreak('2026-11-19', days, settings), { count: 2, forgiven: 1 });
+  // Once it is over, it is the second miss in a row: the streak is broken…
+  assert.deepEqual(minimumStreak('2026-11-19', days, settings, { finished: true }), { count: 0, forgiven: 0 });
+  // …which is what the next day shows too.
+  assert.deepEqual(minimumStreak('2026-11-20', days, settings), { count: 0, forgiven: 0 });
+});
+
+test('a finished day that was only planned ahead is a miss when looked back at', () => {
+  const days = {
+    '2026-11-17': met('2026-11-17'),
+    '2026-11-18': { mode: 'minimum', done: {}, minimum: {}, planOnly: true },
+    '2026-11-19': { mode: 'minimum', done: {}, minimum: {}, planOnly: true },
+  };
+  assert.deepEqual(minimumStreak('2026-11-19', days, settings, { finished: true }), minimumStreak('2026-11-20', days, settings));
+});
