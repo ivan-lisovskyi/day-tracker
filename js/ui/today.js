@@ -495,7 +495,8 @@ function drivingCard({ settings, day, schedule, edit, past, planning }) {
 
   // Same rule as the schedule: a lesson ending after midnight (23:00–00:30) is fine.
   const invalid = !(toDayMinutes(lesson.end, settings.dayBoundary) > toDayMinutes(lesson.start, settings.dayBoundary));
-  const setTime = (field, value) => edit((d) => { if (value) d.drivingLesson[field] = value; });
+  // The lesson may be gone by the time the field is left (removed in another tab): then nothing to set.
+  const setTime = (field, value) => edit((d) => { if (value && d.drivingLesson) d.drivingLesson[field] = value; });
   const conflicts = schedule.blocks.filter((b) => b.conflict);
 
   return h('section', { class: 'card' },

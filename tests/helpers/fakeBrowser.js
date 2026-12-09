@@ -39,7 +39,10 @@ class Element extends FakeNode {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
   contains() { return false; }
+  matches() { return false; }
+  querySelectorAll() { return []; }
   get textContent() { return this.children.map((child) => child.textContent).join(''); }
+  set textContent(text) { this.children = [new Text(String(text))]; }
 }
 define('Node', FakeNode);
 const documentListeners = {};
@@ -54,6 +57,21 @@ define('document', {
   },
 });
 define('window', globalThis);
+define('scrollTo', () => {});
+const windowListeners = {};
+define('addEventListener', (type, fn) => { (windowListeners[type] ??= []).push(fn); });
+define('removeEventListener', (type, fn) => {
+  windowListeners[type] = (windowListeners[type] ?? []).filter((f) => f !== fn);
+});
+
+/** What another tab of the app does: saves `change` of the stored data, and the browser tells this tab. */
+export function otherTabSaves(change) {
+  const data = JSON.parse(memory.get('day-tracker'));
+  change(data);
+  const text = JSON.stringify(data);
+  memory.set('day-tracker', text);
+  for (const fn of windowListeners.storage ?? []) fn({ key: 'day-tracker', newValue: text });
+}
 
 export const confirms = [];
 let answer = () => true;
@@ -69,6 +87,11 @@ export function reset() {
 }
 
 export const screen = () => document.createElement('main');
+
+/** The first element under `root` that `pred` accepts. */
+export function find(root, pred) {
+  return all(root, pred)[0] ?? null;
+}
 
 function all(node, pred, out = []) {
   if (node instanceof Element) {

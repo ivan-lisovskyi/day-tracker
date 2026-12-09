@@ -228,7 +228,9 @@ function tasksEditor(block, edit) {
         class: 'input', type: 'text', value: task.title, 'aria-label': 'Задача',
         onchange: (e) => {
           const v = e.target.value.trim();
-          if (v) edit((b) => { b.tasks.find((t) => t.id === task.id).title = v; });
+          // The task may be gone by the time the field is left (removed in another tab).
+          const rename = (t) => { if (t.id === task.id) t.title = v; };
+          if (v) edit((b) => { b.tasks.forEach(rename); });
         },
       }),
       h('button', {
