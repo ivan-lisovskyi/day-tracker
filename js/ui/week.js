@@ -5,7 +5,7 @@
 import { h } from './dom.js';
 import { plural } from './format.js';
 import * as store from '../state/store.js';
-import { addDays, dayKeyFor, weekStart } from '../logic/time.js';
+import { addDays, daysBetween, dayKeyFor, weekStart } from '../logic/time.js';
 import { buildWeekStats } from '../logic/weekStats.js';
 import { hasPlan } from '../logic/ownTasks.js';
 import { forgivenNote, formatDayShort, formatWeekRange, weekToText } from '../logic/exportText.js';
@@ -53,12 +53,12 @@ export function render(root) {
     const monday = addDays(weekStart(todayKey), weekOffset * 7);
     const stats = buildWeekStats(data, monday, todayKey);
     const nav = navCard(stats, weekOffset, (delta) => {
-      weekOffset += delta;
+      weekOffset = weeksFromNow(addDays(stats.week.start, delta * 7));
       exportState = null;
       dropErrorShownOn(aiCardWeek);
       redraw();
     });
-    const days = daysCard(stats, data.days, () => { returnOffset = weekOffset; });
+    const days = daysCard(stats, data.days, () => { returnOffset = weeksFromNow(stats.week.start); });
 
     // A week that has not begun: nothing to sum up yet, only its days to plan.
     aiCardWeek = null;
@@ -98,6 +98,15 @@ export function render(root) {
 }
 
 // ---------- navigation ----------
+
+/**
+ * How many weeks `monday` is from this week, as of now. The arrows and «‹ Неделя» go from the week on
+ * screen: the day may have changed since it was drawn (the app left open overnight).
+ */
+function weeksFromNow(monday) {
+  const thisMonday = weekStart(dayKeyFor(new Date(), store.getData().settings.dayBoundary));
+  return daysBetween(thisMonday, monday) / 7;
+}
 
 const WEEK_NAMES = { '-1': 'прошлая неделя', 0: 'эта неделя', 1: 'следующая неделя' };
 

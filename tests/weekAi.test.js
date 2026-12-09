@@ -206,7 +206,7 @@ test('a review that cannot be stored is kept while the app is open, and the user
   leave();
 });
 
-test('the week arrows move from the week on screen, even after the day changed under it', { todo: 'next commit' }, async (t) => {
+test('the week arrows move from the week on screen, even after the day changed under it', async (t) => {
   const boundary = store.getData().settings.dayBoundary;
   const [hours, minutes] = boundary.split(':').map(Number);
   const sunday = time.addDays(thisMonday, 6);
