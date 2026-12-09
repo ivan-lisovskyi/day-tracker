@@ -7,7 +7,7 @@
 import * as today from './ui/today.js';
 import * as week from './ui/week.js';
 import * as settings from './ui/settings.js';
-import { renderErrorScreen } from './ui/errorScreen.js';
+import { isAppError, renderErrorScreen } from './ui/errorScreen.js';
 import { registerServiceWorker, requestPersistentStorage } from './pwa.js';
 import { parseRoute } from './logic/routes.js';
 import { dayKeyFor } from './logic/time.js';
@@ -64,10 +64,15 @@ function render() {
 }
 
 // An error in a later redraw (after a tap) also lands on the error screen instead of a frozen page.
+// Errors from other scripts on the page (Safari's own tools, extensions) are left alone.
 window.addEventListener('error', (event) => {
+  if (!isAppError(event, window.location.origin)) {
+    console.warn('Ignored an error from outside the app:', event.message);
+    return;
+  }
   cleanupScreen?.();
   cleanupScreen = null;
-  renderErrorScreen(screenEl, event.error ?? event.message);
+  renderErrorScreen(screenEl, event.error);
 });
 
 /**

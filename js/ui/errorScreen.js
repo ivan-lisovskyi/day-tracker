@@ -15,6 +15,16 @@ const UPDATE_RESULTS = {
   unsupported: 'Здесь нельзя проверить обновление. Закрой приложение полностью и открой снова.',
 };
 
+/**
+ * Whether a window "error" event came from the app's own code. Scripts from elsewhere (Safari's
+ * page tools, an extension) also report there: the browser hides their details (no error object,
+ * "Script error.") or names their own file. Those must not replace a working screen.
+ */
+export function isAppError(event, origin) {
+  if (!event.error) return false;
+  return !event.filename || event.filename.startsWith(`${origin}/`);
+}
+
 export function renderErrorScreen(root, error) {
   console.error(error);
   const newerData = error?.code === 'newer-version';
