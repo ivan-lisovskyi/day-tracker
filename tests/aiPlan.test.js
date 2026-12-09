@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, revertProposal, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, MAX_PROPOSALS, revertAll, revertProposal, sanitizeProposals,
 } from '../js/logic/aiPlan.js';
 import { createDefaultSettings } from '../js/state/defaults.js';
 
@@ -164,5 +164,19 @@ test('undo still works for changes accepted before it checked them (saved withou
   const goal = applyProposal(settings, proposal({ target: 'weeklyApplicationsGoal', value: '3' }));
   delete goal.applied;
   assert.equal(revertProposal(settings, goal), true);
+  assert.deepEqual(settings, before);
+});
+
+test('undo of several changes works in whatever order they depend on each other', () => {
+  const settings = createDefaultSettings();
+  const before = structuredClone(settings);
+  const jobs = proposal({ target: 'block', blockId: 'jobs', start: '12:00', end: '12:30' });
+  const cbr = proposal({ target: 'block', blockId: 'cbr', start: '10:30', end: '12:00' }); // fits only after jobs moved
+  const jobsUndo = applyProposal(settings, jobs);
+  const cbrUndo = applyProposal(settings, cbr);
+  // Listed jobs first, cbr second: jobs cannot go back while cbr is still long.
+  const { reverted, kept } = revertAll(settings, [jobsUndo, cbrUndo]);
+  assert.deepEqual(kept, []);
+  assert.equal(reverted.length, 2);
   assert.deepEqual(settings, before);
 });

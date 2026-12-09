@@ -10,7 +10,7 @@ import { buildWeekStats } from '../logic/weekStats.js';
 import { hasPlan } from '../logic/ownTasks.js';
 import { forgivenNote, formatDayShort, formatWeekRange, weekToText } from '../logic/exportText.js';
 import {
-  applyProposal, buildPlanContext, describeProposal, revertProposal, sanitizeProposals,
+  applyProposal, buildPlanContext, describeProposal, revertAll, sanitizeProposals,
 } from '../logic/aiPlan.js';
 import { requestPlan } from '../aiClient.js';
 import { isAiConfigured, loadPlanSession, savePlanSession } from '../state/aiConfig.js';
@@ -214,15 +214,14 @@ function acceptProposal(index, redraw) {
 function undoAccepted(redraw) {
   updateSession(redraw, (session) => {
     const accepted = session.proposals.filter((proposal) => proposal.status === 'accepted').reverse();
-    const reverted = new Set();
+    let reverted = new Set();
     store.update((draft) => {
-      for (const proposal of accepted) {
-        if (revertProposal(draft.settings, proposal.undo)) reverted.add(proposal);
-      }
+      reverted = new Set(revertAll(draft.settings, accepted.map((proposal) => proposal.undo)).reverted);
     }, { notify: false });
     for (const proposal of accepted) {
+      const wasReverted = reverted.has(proposal.undo);
       delete proposal.undo;
-      if (reverted.has(proposal)) {
+      if (wasReverted) {
         proposal.status = 'pending';
         delete proposal.shown;
       } else {

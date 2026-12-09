@@ -199,6 +199,27 @@ export function revertProposal(settings, undo) {
   return true;
 }
 
+/**
+ * Undoes several accepted changes. One may only fit back after another (a block can return to its
+ * old place only once its neighbour has), so it goes round until nothing more can be undone.
+ * Returns the undo records that were reverted (in that order) and those that had to stay.
+ */
+export function revertAll(settings, undos) {
+  const reverted = [];
+  let left = [...undos];
+  let progress = true;
+  while (left.length > 0 && progress) {
+    progress = false;
+    left = left.filter((undo) => {
+      if (!revertProposal(settings, undo)) return true;
+      reverted.push(undo);
+      progress = true;
+      return false;
+    });
+  }
+  return { reverted, kept: left };
+}
+
 // ---------- internals ----------
 
 /** "9:5" is not a time; "09:05" and "9:05" are. Returns "HH:MM" or null. */
