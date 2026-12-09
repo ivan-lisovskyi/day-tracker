@@ -71,7 +71,10 @@ export function migrate(input) {
 
   let version = input.schemaVersion;
   if (!Number.isInteger(version) || version < 1) throw new Error('В данных нет корректной версии схемы.');
-  if (version > SCHEMA_VERSION) throw new Error('Данные из более новой версии приложения — обнови приложение.');
+  if (version > SCHEMA_VERSION) {
+    // Not broken data: an older copy of the app must leave it alone (store.js relies on the code).
+    throw Object.assign(new Error('Данные из более новой версии приложения — обнови приложение.'), { code: 'newer-version' });
+  }
 
   let data = clone(input);
   while (version < SCHEMA_VERSION) {

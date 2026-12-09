@@ -8,9 +8,14 @@ import { clone, createDay, createInitialData, migrate } from './schema.js';
 import { dayKeyFor } from '../logic/time.js';
 
 const STORAGE_KEY = 'day-tracker';
+const UNREADABLE_PREFIX = `${STORAGE_KEY}:unreadable:`;
 
 let data = null;
 let saveError = null;
+/** Unreadable data that could not be kept aside in storage: held here, and nothing is saved over it. */
+let unsavedCopy = null;
+/** Storage refused to be read on launch: what it holds is unknown, so nothing is saved over it. */
+let readRefused = false;
 const listeners = new Set();
 
 function readStorage() {
@@ -19,6 +24,7 @@ function readStorage() {
     raw = localStorage.getItem(STORAGE_KEY);
   } catch (err) {
     saveError = err;
+    readRefused = true;
     return createInitialData();
   }
   if (!raw) return createInitialData();
@@ -27,18 +33,28 @@ function readStorage() {
     return migrate(JSON.parse(raw));
   } catch (err) {
     if (err instanceof ReferenceError) throw err; // a missing browser feature, not bad data: keep it where it is
-    // Never silently lose data: keep the unreadable copy aside, then start fresh.
+    if (err.code === 'newer-version') throw err; // saved by a newer app: never replace it
+    // Never silently lose data: keep the unreadable copy aside (offered back as a file), then start fresh.
     console.error('Stored data could not be read; a copy was kept aside.', err);
+    const fresh = createInitialData();
     try {
-      localStorage.setItem(`${STORAGE_KEY}:unreadable:${Date.now()}`, raw);
-    } catch {
-      /* storage full or blocked — nothing more we can do */
+      localStorage.setItem(`${UNREADABLE_PREFIX}${Date.now()}`, raw);
+    } catch (copyErr) {
+      unsavedCopy = raw; // no room for a copy: keep the original in place until it is saved to a file
+      saveError = copyErr;
+      return fresh;
     }
-    return createInitialData();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); // the copy is safe; don't copy it again next launch
+    } catch (err2) {
+      saveError = err2;
+    }
+    return fresh;
   }
 }
 
 function writeStorage() {
+  if (unsavedCopy !== null || readRefused) return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     saveError = null;
@@ -56,6 +72,40 @@ export function getData() {
 /** Last storage error, if saving is currently failing (shown as a banner). */
 export function getSaveError() {
   return saveError;
+}
+
+/** Stored data that could not be read on some launch: [{ text, savedAt }], newest first. */
+export function listUnreadableCopies() {
+  const copies = unsavedCopy === null ? [] : [{ text: unsavedCopy, savedAt: Date.now() }];
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(UNREADABLE_PREFIX)) {
+        copies.push({ text: localStorage.getItem(key), savedAt: Number(key.slice(UNREADABLE_PREFIX.length)) });
+      }
+    }
+  } catch {
+    /* storage blocked: only the copy held in memory */
+  }
+  return copies.sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** Forgets the unreadable copies (after the user saved them to a file) and lets saving resume. */
+export function removeUnreadableCopies() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(UNREADABLE_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) localStorage.removeItem(key);
+  } catch {
+    /* storage blocked */
+  }
+  if (unsavedCopy !== null) {
+    unsavedCopy = null;
+    if (data) writeStorage();
+  }
 }
 
 export function subscribe(listener) {

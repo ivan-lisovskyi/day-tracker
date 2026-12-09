@@ -29,7 +29,16 @@ function currentRoute() {
 }
 
 function render() {
-  shownRoute = currentRoute();
+  try {
+    shownRoute = currentRoute();
+  } catch (err) {
+    // The stored data cannot be loaded (for example, it was saved by a newer version): say so, write nothing.
+    shownRoute = null;
+    cleanupScreen?.();
+    cleanupScreen = null;
+    renderErrorScreen(screenEl, err);
+    return;
+  }
   const { name, dayKey } = shownRoute;
   const screen = routes[name];
   const tab = screen.tab ?? name;
@@ -66,6 +75,7 @@ window.addEventListener('error', (event) => {
  * becomes today, so its plan screen gives way to "Сегодня". Not while typing: the next check does it.
  */
 function followDayChange() {
+  if (!shownRoute) return; // the error screen stays until the user acts on it
   const route = currentRoute();
   if (route.name === shownRoute.name && route.dayKey === shownRoute.dayKey) return;
   const active = document.activeElement;

@@ -34,7 +34,7 @@ import {
 } from '../logic/rules.js';
 import { minimumStreak } from '../logic/streaks.js';
 import { shouldRemindBackup } from '../logic/backup.js';
-import { saveBackup } from './backup.js';
+import { saveBackup, saveUnreadableCopy } from './backup.js';
 
 export const title = 'Сегодня';
 
@@ -166,6 +166,7 @@ function buildScreen(data, dayKey, now, redraw) {
 
   const nodes = [
     saveErrorBanner(),
+    unreadableBanner(redraw),
     backupBanner(data, dayKey),
     !evening && !closed && minimumSuggestionBanner(ctx), // pointless once the day is over
     weekStrip(data, dayKey, dayKey),
@@ -210,6 +211,35 @@ function saveErrorBanner() {
   if (!store.getSaveError()) return null;
   return h('div', { class: 'banner banner--danger', role: 'alert' },
     h('p', {}, 'Не получается сохранить данные. Сделай экспорт бэкапа в настройках.'));
+}
+
+let unreadableSaved = false; // the copy went to a file on this launch: offer to remove it
+
+/** Stored data that could not be read: the app started fresh, the copy can be saved as a file. */
+function unreadableBanner(redraw) {
+  const [copy] = store.listUnreadableCopies();
+  if (!copy) return null;
+  const save = async () => {
+    if (await saveUnreadableCopy(copy)) {
+      unreadableSaved = true;
+      redraw();
+    }
+  };
+  const remove = () => {
+    if (!window.confirm('Удалить нечитаемую копию из телефона? Сохранённый файл останется.')) return;
+    store.removeUnreadableCopies();
+    unreadableSaved = false;
+    redraw();
+  };
+  return h('div', { class: 'banner banner--danger', role: 'alert' },
+    h('p', {}, unreadableSaved
+      ? 'Копия сохранена в файл. Если она больше не нужна в телефоне, её можно удалить.'
+      : 'Сохранённые данные не удалось прочитать, поэтому приложение начало заново. Их копия отложена — сохрани её в файл, чтобы данные можно было вернуть.'),
+    h('div', { class: 'banner__actions' },
+      h('button', { class: 'btn btn--primary', onclick: save }, 'Сохранить'),
+      unreadableSaved && h('button', { class: 'btn', onclick: remove }, 'Удалить копию'),
+    ),
+  );
 }
 
 function backupBanner(data, dayKey) {

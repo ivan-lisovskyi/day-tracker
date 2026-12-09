@@ -4,7 +4,7 @@
  */
 import * as store from '../state/store.js';
 import { backupFileName, describeBackup, parseBackup, serializeBackup } from '../logic/backup.js';
-import { dayKeyFor, toStamp } from '../logic/time.js';
+import { dayKeyFor, localDateKey, toStamp } from '../logic/time.js';
 
 /**
  * Saves a backup. On iPhone the share sheet offers "Save to Files"; elsewhere the file
@@ -16,10 +16,27 @@ export async function saveBackup() {
   const data = store.getData();
   const name = backupFileName(dayKeyFor(now, data.settings.dayBoundary));
   const file = new File([serializeBackup(data, stamp)], name, { type: 'application/json' });
+  if (!await saveFile(file)) return false;
 
+  store.update((draft) => { draft.settings.lastBackupAt = stamp; });
+  return true;
+}
+
+/** Saves stored data that could not be read (store.listUnreadableCopies) as a file. */
+export function saveUnreadableCopy(copy) {
+  const day = localDateKey(new Date(copy.savedAt));
+  const file = new File([copy.text], `day-tracker-unreadable-${day}.json`, { type: 'application/json' });
+  return saveFile(file);
+}
+
+/**
+ * Share sheet on iPhone ("Save to Files"), a download elsewhere. False if the share sheet was closed.
+ * Only the file is shared: iOS saves a title or text as a separate text.txt next to it.
+ */
+async function saveFile(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'Бэкап трекера' });
+      await navigator.share({ files: [file] });
     } catch (err) {
       if (err.name === 'AbortError') return false; // closed the share sheet
       download(file);
@@ -27,8 +44,6 @@ export async function saveBackup() {
   } else {
     download(file);
   }
-
-  store.update((draft) => { draft.settings.lastBackupAt = stamp; });
   return true;
 }
 
